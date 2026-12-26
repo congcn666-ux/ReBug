@@ -4,7 +4,7 @@
 
 Use the repository's private vulnerability reporting option if it is enabled. Otherwise, contact a maintainer through an existing private project channel. If you have no private route, request a secure contact method without describing the issue publicly. Do not post recordings, exploit details, account data, startup links or tokens in public issues.
 
-Include the affected commit and platform, what you expected, what happened and the smallest synthetic example you can share safely. Say whether the issue involves capture, export, replay, generated tests or the desktop host. During development, security fixes target the current source tree. No stable 1.0 release has been published.
+Include the affected commit and platform, what you expected, what happened and the smallest synthetic example you can share safely. Say whether the issue involves capture, export, replay, generated tests or the desktop host. Security fixes target the latest 1.0.x release and the current main branch.
 
 ## Trust boundaries
 

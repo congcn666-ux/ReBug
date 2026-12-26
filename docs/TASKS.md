@@ -7,8 +7,8 @@
 - **Track 1（底座、隐私、双端采集与靶场）**：`T01 ~ T13`（13 / 13）✅
 - **Track 2（确定性重放引擎、网络屏障与基础 CLI）**：`T14 ~ T20`（7 / 7）✅
 - **Track 3（分层 Delta Debugging、代码生成、修复验证与插件）**：`T21 ~ T28`（8 / 8） ✅
-- **Track 4（Hono 服务、Studio UI、Tauri v2 桌面端与开源发布）**：`T29 ~ T38`（9 / 10）
-- **总进度**：`37 / 38`
+- **Track 4（Hono 服务、Studio UI、Tauri v2 桌面端与开源发布）**：`T29 ~ T38`（10 / 10）✅
+- **总进度**：`38 / 38`
 
 ---
 
@@ -404,7 +404,7 @@
   - 迁移前的源代码已通过 GitHub Actions CI。新仓库发布前应复验。托管机首次启动单列，后两次独立启动均须低于 1500 ms。本机从第一次起严格计时。
   - 本地安装包体积门禁覆盖 Windows MSI 和 NSIS。跨平台分发另在 T38 核验，Linux AppImage 仍超出 15 MB 目标。
 
-### - [ ] T38：开源发布文档打磨、打 `v1.0.0` Tag 并将仓库转为 Public
+### - [x] T38：开源发布文档打磨、打 `v1.0.0` Tag 并将仓库转为 Public
 - **目标目录**：根目录（`README.md`, `README.zh-CN.md`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`）
 - **实现要求**：
   1. 编写高质量英文与中文 `README.md`（项目徽章、痛点对比、核心特性、快速上手 `npx rebug` / 扩展安装 / 桌面端下载、架构图与 BugBench 演示 GIF/截图）。

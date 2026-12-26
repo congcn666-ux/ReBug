@@ -2,9 +2,9 @@
 
 [简体中文](README.zh-CN.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changes](CHANGELOG.md)
 
-[![MIT license, 240 successful local BugBench replays, 1.0.0 development build](docs/images/status.svg)](scripts/benchmark/README.md)
+[![MIT license, 240 successful local BugBench replays, v1.0.0](docs/images/status.svg)](scripts/benchmark/README.md)
 
-**1.0.0 is in testing.** Use the source checkout below. Official desktop installers and extension ZIPs will appear on GitHub Releases after publication.
+**v1.0.0 is available on GitHub Releases** with desktop installers (Windows, macOS universal, Linux), Chrome/Firefox extension ZIPs, and package tarballs. Or run from source below.
 
 ReBug turns a browser recording into a repeatable failure and a Playwright regression test. Start with a search box. A shopper types “苹果”, then “苹果手机”. The phone results appear first. A slow response for the old query replaces them with fruit. A screenshot shows the fruit, but leaves out which response arrived last.
 
@@ -34,7 +34,7 @@ node packages/cli/dist/cli.mjs studio examples/bugbench/fixtures/bb01.rebug --we
 
 Expect `REPRODUCED` on the buggy page and `FIXED` on the five-run check. Open the single-use link printed by the last command in your own browser. Keep it private. Stop each service with Ctrl+C.
 
-In a project with `@rebug/cli` already installed, use `npx --no-install rebug --help`. The executable is named `rebug`. Until publication, use the checkout commands above to avoid downloading an unrelated package.
+In a project with `@rebug/cli` already installed, use `npx --no-install rebug --help`. The executable is named `rebug`. Until `@rebug/cli` is published to the npm registry, use the source checkout commands above or the release tarballs to avoid downloading an unrelated package.
 
 ### Run Desktop Studio
 
