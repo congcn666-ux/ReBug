@@ -46,6 +46,49 @@ describe('@rebug/extension Shadow DOM Element Picker', () => {
     expect(doc.querySelector('[data-rebug-ui="picker"]')).toBeNull();
   });
 
+  it('replaces old listeners, treats page labels as text and validates matcher inputs', () => {
+    const dom = new JSDOM('<button>Issue</button>');
+    const doc = dom.window.document;
+    const button = doc.querySelector('button')!;
+    button.setAttribute('data-testid', '<b>untrusted label</b>');
+    const onComplete = vi.fn();
+    const options = {
+      targetDocument: doc,
+      targetWindow: dom.window as unknown as Window & typeof globalThis,
+      onComplete,
+    };
+    const oldCancel = vi.fn();
+    startElementPicker({ ...options, onCancel: oldCancel });
+    startElementPicker(options);
+    button.click();
+    const root = doc.querySelector('[data-rebug-ui]')!.shadowRoot!;
+    expect(root.querySelector('b')).toBeNull();
+    expect(root.querySelector('.rb-sub')!.textContent).toContain('<b>untrusted label</b>');
+    const matcher = root.querySelector('select')!;
+    const ok = root.querySelector<HTMLButtonElement>('[data-modal-ok]')!;
+    expect(root.activeElement).toBe(matcher);
+    const setMatcher = (name: string) => {
+      matcher.value = name;
+      matcher.dispatchEvent(new dom.window.Event('change'));
+    };
+    setMatcher('attribute-equals');
+    ok.click();
+    expect(root.activeElement).toBe(root.querySelector('[data-attr]'));
+    expect(onComplete).not.toHaveBeenCalled();
+    setMatcher('contains-text');
+    root.querySelector<HTMLInputElement>('[data-val]')!.value = '  ';
+    ok.click();
+    expect(onComplete).not.toHaveBeenCalled();
+    setMatcher('exists');
+    ok.click();
+    expect(onComplete).toHaveBeenCalledTimes(1);
+    expect(onComplete).toHaveBeenCalledWith(
+      expect.objectContaining({ matcher: 'exists', expectedBadValue: '' }),
+    );
+    dom.window.dispatchEvent(new dom.window.KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(oldCancel).not.toHaveBeenCalled();
+  });
+
   it('cancels cleanly on Escape key press', () => {
     const dom = new JSDOM(`<!doctype html><html><body><div>test</div></body></html>`);
     const onCancel = vi.fn();

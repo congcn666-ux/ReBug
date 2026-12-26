@@ -143,6 +143,13 @@ export default defineBackground(() => {
         const tab = await browser.tabs.get(tabId);
         if (!tab.active || !current() || request.documentKey !== key) return failure('changed');
       }
+      if (
+        request.type === 'clear-buffer' ||
+        (request.type === 'set-recording' && !request.recording)
+      ) {
+        await browser.tabs.sendMessage(tabId, { type: 'rebug:cancel-picker', documentKey: key });
+        if (!current()) return failure('changed');
+      }
       switch (request.type) {
         case 'get-status':
           return manager.getStatus(request.tabId);
@@ -200,6 +207,7 @@ export default defineBackground(() => {
           if (!manager.captureToken(tabId)) return failure('failed');
           const result = await browser.tabs.sendMessage(tabId, {
             type: 'rebug:start-picker',
+            locale: request.locale,
             documentKey: key,
           });
           if (!current() || !result?.ok) return failure('changed');

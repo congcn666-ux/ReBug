@@ -201,7 +201,7 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
 
   const launchPicker = () =>
     status &&
-    run({ type: 'start-picker', tabId: status.tabId }, () => {
+    run({ type: 'start-picker', tabId: status.tabId, locale }, () => {
       if (mode === 'popup') window.close();
       else setToast(t.pickToast);
     });

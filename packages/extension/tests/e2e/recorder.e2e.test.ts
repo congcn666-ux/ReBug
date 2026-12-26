@@ -172,6 +172,48 @@ extensionTest(
   },
 );
 
+extensionTest(
+  'picks a DOM oracle with the keyboard in the selected language without recording picker interactions',
+  async () => {
+    const { page, panel, status, close, exported, extensionUrl } = await launchRecorder();
+    try {
+      await panel.goto(extensionUrl + '/sidepanel.html');
+      await page.bringToFront();
+      await panel.getByRole('combobox', { name: 'Language' }).selectOption('zh-CN');
+      const picker = panel.getByRole('button', { name: /点选/ });
+      const field = page.getByTestId('query');
+      await field.focus();
+      await picker.click();
+      await page.getByText(/点击异常元素/).waitFor();
+      await field.press('Enter');
+      const dialog = page.getByRole('dialog');
+      await dialog.waitFor();
+      expect(await dialog.getByRole('combobox', { name: '匹配规则' }).inputValue()).toBe('exists');
+      expect(await dialog.getByRole('combobox').evaluate((el) => el.matches(':focus'))).toBe(true);
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+      expect(await field.evaluate((el) => el.matches(':focus'))).toBe(true);
+      await picker.click();
+      await page.getByText(/点击异常元素/).waitFor();
+      await field.press('Enter');
+      await dialog.getByRole('button', { name: '确认标注异常' }).click();
+      await expect
+        .poll(status)
+        .toMatchObject({ oracle: { kind: 'dom-state', matcher: 'exists' }, actionCount: 0 });
+      expect((await exported()).oracle).toMatchObject({
+        kind: 'dom-state',
+        locator: { testId: 'query' },
+      });
+      await picker.click();
+      await page.getByText(/点击异常元素/).waitFor();
+      await panel.getByRole('button', { name: '暂停录制' }).click();
+      await page.getByText(/点击异常元素/).waitFor({ state: 'hidden' });
+    } finally {
+      await close();
+    }
+  },
+);
+
 extensionTest('freezes capture when paused and takes a new checkpoint after clearing', async () => {
   const { page, panel, tabId, enter, status, exported, close, url } = await launchRecorder();
   const record = (recording: boolean) =>

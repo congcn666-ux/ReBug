@@ -85,14 +85,15 @@ export default defineContentScript({
       }
     });
 
+    let stopPicker: (() => void) | undefined;
     // Capture-phase DOM interaction events in isolated world
     installDomListener(clock, (action) => {
-      sendToBackground({ type: 'action', action });
+      if (!stopPicker) sendToBackground({ type: 'action', action });
     });
 
     // Listen for Element Picker start command from Popup/SidePanel via Background
     browser.runtime.onMessage.addListener(
-      (msg: { type?: string; documentKey?: string }, _sender, respond) => {
+      (msg: { type?: string; documentKey?: string; locale?: 'en' | 'zh-CN' }, _sender, respond) => {
         if (msg?.type === 'rebug:identify') {
           if (!port) sendCheckpoint();
           respond({ documentKey });
@@ -103,9 +104,21 @@ export default defineContentScript({
           respond(checkpoint());
           return;
         }
+        if (msg?.type === 'rebug:cancel-picker') {
+          stopPicker?.();
+          stopPicker = undefined;
+          respond({ ok: true });
+          return;
+        }
         if (msg?.type === 'rebug:start-picker') {
-          startElementPicker({
+          stopPicker?.();
+          stopPicker = startElementPicker({
+            locale: msg.locale,
+            onCancel: () => {
+              stopPicker = undefined;
+            },
             onComplete: (oracle) => {
+              stopPicker = undefined;
               sendToBackground({ type: 'oracle-picked', oracle });
             },
           });

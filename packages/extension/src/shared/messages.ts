@@ -38,7 +38,7 @@ export type UiToBgRequest =
   | { type: 'set-oracle'; tabId: number; oracle: BugOracle }
   | { type: 'preview-privacy'; tabId: number; privacy?: PrivacySanitizerOptions }
   | { type: 'export-bundle'; tabId: number; title?: string; privacy?: PrivacySanitizerOptions }
-  | { type: 'start-picker'; tabId: number };
+  | { type: 'start-picker'; tabId: number; locale: import('./i18n.js').ExtLocale };
 
 export type RecorderRequest =
   | Extract<UiToBgRequest, { type: 'get-status' }>
