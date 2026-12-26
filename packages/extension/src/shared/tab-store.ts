@@ -14,6 +14,7 @@ import {
   type RebugBundle,
 } from '@rebug/protocol';
 import type { BridgeToBgMessage, TabStatusSummary } from './messages.js';
+import { orderRecording } from './timeline.js';
 
 interface TabSessionState {
   tabId: number;
@@ -199,7 +200,7 @@ export class TabSessionManager {
 
   getStatus(tabId: number): TabStatusSummary {
     const state = this.getOrCreate(tabId);
-    const data = state.buffer.getSnapshotData();
+    const data = orderRecording(state.buffer.getSnapshotData());
     return {
       tabId,
       recording: state.recording,
@@ -227,9 +228,8 @@ export class TabSessionManager {
     return { ...snap, cookies: Array.from(map.values()) };
   }
 
-  private inferOracle(state: TabSessionState): BugOracle {
+  private inferOracle(state: TabSessionState, data: ReturnType<typeof orderRecording>): BugOracle {
     if (state.oracle) return state.oracle;
-    const data = state.buffer.getSnapshotData();
     for (let i = data.diagnostics.length - 1; i >= 0; i--) {
       const d = data.diagnostics[i]!;
       if (d.kind === 'js-error' || d.kind === 'unhandled-rejection') {
@@ -262,7 +262,7 @@ export class TabSessionManager {
     options: { title?: string; privacy?: PrivacySanitizerOptions } = {},
   ): SanitizeBundleResult {
     const state = this.getOrCreate(tabId);
-    const data = state.buffer.getSnapshotData();
+    const data = orderRecording(state.buffer.getSnapshotData());
     const baseSnapshot = this.mergeCookiesIntoSnapshot(
       data.snapshot ??
         state.latestCheckpoint ?? {
@@ -285,7 +285,7 @@ export class TabSessionManager {
         : [baseSnapshot];
 
     const causalGraph = buildCausalGraph(data.actions, data.network);
-    const oracle = this.inferOracle(state);
+    const oracle = this.inferOracle(state, data);
     const inversionCount = causalGraph.responseOrderEdges.filter((e) => e.isInversion).length;
 
     let siteOrigin = 'http://localhost';

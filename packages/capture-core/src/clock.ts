@@ -20,9 +20,11 @@ export class LogicalClock {
   private originPerf: number;
   private readonly source: ClockSource;
 
-  constructor(source: ClockSource = DEFAULT_CLOCK_SOURCE) {
+  // Isolated and main worlds can share the document's performance time origin
+  // by passing 0. Ordinary capture sessions still start when created.
+  constructor(source: ClockSource = DEFAULT_CLOCK_SOURCE, originPerf = source.perfNow()) {
     this.source = source;
-    this.originPerf = source.perfNow();
+    this.originPerf = originPerf;
   }
 
   nextSeq(): number {

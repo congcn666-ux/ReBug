@@ -15,7 +15,7 @@ export default defineContentScript({
   matches: ['<all_urls>'],
   runAt: 'document_start',
   main() {
-    const clock = new LogicalClock();
+    const clock = new LogicalClock(undefined, 0);
     let trustedNonce: string | null = null;
     let port: ReturnType<typeof browser.runtime.connect> | null = null;
 
@@ -76,7 +76,11 @@ export default defineContentScript({
         sendToBackground({ type: 'diag', event: data.payload.event });
       } else if (data.payload.kind === 'nav') {
         const snapshot = captureEnvironmentSnapshot(clock, window, document);
-        sendToBackground({ type: 'action', action: data.payload.event, snapshot });
+        sendToBackground({
+          type: 'action',
+          action: { ...data.payload.event, id: clock.nextId('nav') },
+          snapshot,
+        });
       }
     });
 

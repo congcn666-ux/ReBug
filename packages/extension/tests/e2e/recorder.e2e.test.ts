@@ -111,15 +111,13 @@ extensionTest(
       await enter('apple');
       await enter('phone');
       await page.evaluate(() => console.error('Synthetic recorder error'));
-      await expect
-        .poll(status)
-        .toMatchObject({
-          recording: true,
-          actionCount: 2,
-          networkCount: 2,
-          errorCount: 1,
-          inFlightCount: 0,
-        });
+      await expect.poll(status).toMatchObject({
+        recording: true,
+        actionCount: 2,
+        networkCount: 2,
+        errorCount: 1,
+        inFlightCount: 0,
+      });
       const result = await exported();
       expect(result.manifest).toMatchObject({
         siteOrigin: url,
@@ -128,6 +126,22 @@ extensionTest(
       });
       expect(result.actions.map((a) => a.value)).toEqual(['apple', 'phone']);
       expect(result.network.map((n) => n.responseStatus)).toEqual([200, 200]);
+      expect(result.causalGraph.actionTriggers).toEqual(
+        result.actions.map((action, i) => ({
+          actionId: action.id,
+          requestId: result.network[i]!.id,
+        })),
+      );
+      expect(result.actions[0]!.seq).toBeLessThan(result.network[0]!.startSeq);
+      expect(result.network[0]!.startSeq).toBeLessThan(result.actions[1]!.seq);
+      expect(result.actions[1]!.seq).toBeLessThan(result.network[1]!.startSeq);
+      expect(
+        new Set([
+          ...result.actions.map((a) => a.seq),
+          ...result.network.flatMap((n) => [n.startSeq, n.endSeq]),
+          ...result.diagnostics.map((d) => d.seq),
+        ]).size,
+      ).toBe(7);
       expect(result.oracle.kind).toBe('console-error');
     } finally {
       await close();
