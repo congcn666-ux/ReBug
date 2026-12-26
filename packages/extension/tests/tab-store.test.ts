@@ -3,6 +3,23 @@ import { unpackRebugBundle } from '@rebug/protocol';
 import { TabSessionManager } from '../src/shared/tab-store.js';
 
 describe('@rebug/extension TabSessionManager', () => {
+  it('keeps a reconnect but isolates a replacement document and keeps recording preferences', () => {
+    const manager = new TabSessionManager();
+    manager.beginDocument(1, 'a');
+    manager.setWindowMs(1, 120000);
+    manager.setOracle(1, { kind: 'console-error', pattern: 'First page' });
+    manager.setRecording(1, false);
+    expect(manager.beginDocument(1, 'a')).toBe(false);
+    expect(manager.getStatus(1).oracle).toMatchObject({ pattern: 'First page' });
+    expect(manager.beginDocument(1, 'b')).toBe(true);
+    expect(manager.getStatus(1)).toMatchObject({
+      oracle: null,
+      recording: false,
+      windowMs: 120000,
+      epochCount: 0,
+    });
+  });
+
   it('isolates per-tab buffers, merges HttpOnly cookies, sanitizes PII, and exports valid .rebug archive', async () => {
     const manager = new TabSessionManager(60_000);
 

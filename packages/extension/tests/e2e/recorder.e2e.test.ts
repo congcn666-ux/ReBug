@@ -103,6 +103,38 @@ const extensionTest = it.skipIf(
 );
 
 extensionTest(
+  'starts a clean document after full navigation while retaining SPA actions',
+  async () => {
+    const { page, enter, exported, status, close, url } = await launchRecorder();
+    try {
+      await enter('first');
+      await page.evaluate(() => {
+        console.error('Only on the first page');
+        history.pushState({}, '', '/route');
+      });
+      await expect.poll(status).toMatchObject({ actionCount: 2, networkCount: 1, errorCount: 1 });
+      const before = await exported();
+      expect(before.actions.map((a) => a.type)).toEqual(['input', 'navigate']);
+      expect(new Set(before.actions.map((a) => a.id)).size).toBe(2);
+      await page.goto(url + '/second');
+      await expect
+        .poll(status)
+        .toMatchObject({ actionCount: 0, networkCount: 0, errorCount: 0, epochCount: 1 });
+      await enter('second');
+      await expect.poll(status).toMatchObject({ actionCount: 1, networkCount: 1 });
+      const after = await exported();
+      expect(after.snapshot.url).toBe(url + '/second');
+      expect(after.actions.map((a) => a.value)).toEqual(['second']);
+      expect(after.diagnostics).toEqual([]);
+      expect(after.screenshots['failure.png']).toBeUndefined();
+      expect(after.causalGraph.actionTriggers).toHaveLength(1);
+    } finally {
+      await close();
+    }
+  },
+);
+
+extensionTest(
   'captures a real document with the built MV3 extension and exports a readable recording',
   async () => {
     const fixture = await launchRecorder();

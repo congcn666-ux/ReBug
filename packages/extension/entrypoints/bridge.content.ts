@@ -1,8 +1,4 @@
-import {
-  LogicalClock,
-  captureEnvironmentSnapshot,
-  installDomListener,
-} from '@rebug/capture-core';
+import { LogicalClock, captureEnvironmentSnapshot, installDomListener } from '@rebug/capture-core';
 import { startElementPicker } from '../src/picker/element-picker.js';
 import {
   REBUG_MSG_SOURCE,
@@ -16,15 +12,19 @@ export default defineContentScript({
   runAt: 'document_start',
   main() {
     const clock = new LogicalClock(undefined, 0);
+    // Reconnecting to a service worker keeps the same identity. A new document
+    // in the same tab starts a separate recording with a fresh performance clock.
+    const documentKey = crypto.getRandomValues(new Uint32Array(4)).join('-');
     let trustedNonce: string | null = null;
     let port: ReturnType<typeof browser.runtime.connect> | null = null;
 
     const ensurePort = () => {
       if (port) return port;
       try {
-        port = browser.runtime.connect({ name: REBUG_PORT_NAME });
-        port.onDisconnect.addListener(() => {
-          port = null;
+        const connection = browser.runtime.connect({ name: REBUG_PORT_NAME + ':' + documentKey });
+        port = connection;
+        connection.onDisconnect.addListener(() => {
+          if (port === connection) port = null;
         });
       } catch {
         port = null;

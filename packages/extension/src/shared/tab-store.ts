@@ -18,6 +18,7 @@ import { orderRecording } from './timeline.js';
 
 interface TabSessionState {
   tabId: number;
+  documentKey?: string;
   recording: boolean;
   windowMs: number;
   buffer: EpochRingBuffer;
@@ -88,6 +89,19 @@ export class TabSessionManager {
   setRecording(tabId: number, recording: boolean): void {
     const state = this.getOrCreate(tabId);
     state.recording = recording;
+  }
+
+  beginDocument(tabId: number, documentKey: string): boolean {
+    const previous = this.tabs.get(tabId);
+    if (previous?.documentKey === documentKey) return false;
+    const windowMs = previous?.windowMs ?? this.defaultWindowMs;
+    this.tabs.delete(tabId);
+    const state = this.getOrCreate(tabId);
+    state.documentKey = documentKey;
+    state.recording = previous?.recording ?? true;
+    state.windowMs = windowMs;
+    state.buffer = new EpochRingBuffer({ windowMs });
+    return true;
   }
 
   setWindowMs(tabId: number, windowMs: number): void {

@@ -8,11 +8,14 @@ import { TabSessionManager, dataUrlToUint8Array } from '../src/shared/tab-store.
 
 export default defineBackground(() => {
   const manager = new TabSessionManager(60_000);
+  const documents = new Map<number, object>();
 
   async function refreshTabCookies(tabId: number): Promise<void> {
+    const current = documents.get(tabId);
+    if (!current) return;
     try {
       const tab = await browser.tabs.get(tabId);
-      if (!tab.url || !/^https?:\/\//.test(tab.url)) return;
+      if (!tab.url || !/^https?:\/\//.test(tab.url) || documents.get(tabId) !== current) return;
       const rawCookies = await browser.cookies.getAll({ url: tab.url });
       const mapped: CookieRecord[] = rawCookies.map((c) => ({
         name: c.name,
@@ -22,23 +25,29 @@ export default defineBackground(() => {
         httpOnly: c.httpOnly,
         secure: c.secure,
         sameSite:
-          c.sameSite === 'strict'
-            ? 'Strict'
-            : c.sameSite === 'no_restriction'
-              ? 'None'
-              : 'Lax',
+          c.sameSite === 'strict' ? 'Strict' : c.sameSite === 'no_restriction' ? 'None' : 'Lax',
       }));
-      manager.setExtraCookies(tabId, mapped);
+      if (documents.get(tabId) === current) manager.setExtraCookies(tabId, mapped);
     } catch {
       // Ignore cookie permission errors on restricted chrome:// tabs
     }
   }
 
   async function captureTabErrorScreenshot(tabId: number): Promise<void> {
+    const current = documents.get(tabId);
+    if (!current) return;
     try {
       const tab = await browser.tabs.get(tabId);
-      if (!tab.active || tab.windowId === undefined) return;
+      if (!tab.active || tab.windowId === undefined || documents.get(tabId) !== current) return;
       const dataUrl = await browser.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
+      const after = await browser.tabs.get(tabId);
+      if (
+        !after.active ||
+        after.windowId !== tab.windowId ||
+        after.url !== tab.url ||
+        documents.get(tabId) !== current
+      )
+        return;
       const bytes = dataUrlToUint8Array(dataUrl);
       if (bytes) {
         manager.addScreenshot(tabId, 'failure.png', bytes);
@@ -51,21 +60,28 @@ export default defineBackground(() => {
   function updateErrorBadge(tabId: number): void {
     const status = manager.getStatus(tabId);
     const text = status.errorCount > 0 ? String(Math.min(status.errorCount, 99)) : '';
-    void browser.action.setBadgeText({ tabId, text }).catch(() => {});
+    const action = browser.action ?? browser.browserAction;
+    void action.setBadgeText({ tabId, text }).catch(() => {});
     if (status.errorCount > 0) {
-      void browser.action.setBadgeBackgroundColor({ tabId, color: '#e11d48' }).catch(() => {});
+      void action.setBadgeBackgroundColor({ tabId, color: '#e11d48' }).catch(() => {});
     }
   }
 
   // Long-lived port stream from each tab's isolated bridge content script
   browser.runtime.onConnect.addListener((port) => {
-    if (port.name !== REBUG_PORT_NAME) return;
+    const prefix = REBUG_PORT_NAME + ':';
+    if (!port.name.startsWith(prefix) || (port.sender?.frameId ?? 0) !== 0) return;
     const tabId = port.sender?.tab?.id;
     if (tabId === undefined) return;
 
-    void refreshTabCookies(tabId);
+    documents.set(tabId, port);
+    if (manager.beginDocument(tabId, port.name.slice(prefix.length))) updateErrorBadge(tabId);
+    port.onDisconnect.addListener(() => {
+      if (documents.get(tabId) === port) documents.delete(tabId);
+    });
 
     port.onMessage.addListener((msg: BridgeToBgMessage) => {
+      if (documents.get(tabId) !== port) return;
       const { isError } = manager.ingestMessage(tabId, msg);
       if (isError) {
         updateErrorBadge(tabId);
@@ -135,6 +151,7 @@ export default defineBackground(() => {
   });
 
   browser.tabs.onRemoved.addListener((tabId) => {
+    documents.delete(tabId);
     manager.removeTab(tabId);
   });
 });
