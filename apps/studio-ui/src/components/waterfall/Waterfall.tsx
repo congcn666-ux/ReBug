@@ -1,5 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ZoomIn, ZoomOut, X, ArrowDownUp } from 'lucide-react';
+import {
+  ZoomIn,
+  ZoomOut,
+  X,
+  ArrowDownUp,
+  Search,
+  ChevronUp,
+  ChevronDown,
+  PanelRightOpen,
+} from 'lucide-react';
 import { Button } from '../ui/button';
 import { requestLabel } from '../Overview';
 import type { Detail } from '../../connection';
@@ -52,6 +61,37 @@ export function Waterfall({ detail: d }: { detail: Detail }) {
   const [width, setWidth] = useState(800);
   const [zoom, setZoom] = useState(1);
   const [selected, setSelected] = useState<Selection>();
+  const [query, setQuery] = useState('');
+  const [cursor, setCursor] = useState(0);
+  const search = useRef<HTMLInputElement>(null);
+  const requests = useMemo(
+    () =>
+      d.network.map((n) => {
+        const label = n.method + ' ' + requestLabel(n.url, d.snapshot.url);
+        return {
+          label,
+          text: [label, n.url, n.responseStatus ?? t.waterfall.aborted, n.id]
+            .join(' ')
+            .toLowerCase(),
+        };
+      }),
+    [d, t],
+  );
+  const terms = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const matches = terms.length
+    ? requests.flatMap(({ text }, i) => (terms.every((term) => text.includes(term)) ? [i] : []))
+    : [];
+  const position = cursor < matches.length ? cursor : 0;
+  const current = matches[position];
+  const matched = new Set(matches);
+  function step(delta: number) {
+    if (matches.length) setCursor((position + matches.length + delta) % matches.length);
+  }
+  function clear() {
+    setQuery('');
+    setCursor(0);
+    search.current?.focus();
+  }
   useEffect(() => {
     const el = scroll.current!;
     const observer = new ResizeObserver(() => setWidth(Math.max(760, el.clientWidth)));
@@ -64,6 +104,17 @@ export function Waterfall({ detail: d }: { detail: Detail }) {
     [d, w],
   );
   const edges = d.causalGraph.responseOrderEdges.filter((e) => e.isInversion || e.required);
+  // Keep the full timeline and all race edges. Only pan the scrollport, never the page.
+  useEffect(() => {
+    const el = scroll.current;
+    if (!el || current === undefined) return;
+    const row = rows[current]!;
+    if (row.y - 26 < el.scrollTop || row.y + 26 > el.scrollTop + el.clientHeight)
+      el.scrollTop = row.y - el.clientHeight / 2;
+    const center = (row.x + row.end) / 2;
+    if (center < el.scrollLeft || center > el.scrollLeft + el.clientWidth)
+      el.scrollLeft = center - el.clientWidth / 2;
+  }, [current, rows]);
   const interactive = (type: Selection['type'], index: number, label: string, testId: string) => ({
     role: 'button',
     tabIndex: 0,
@@ -117,6 +168,78 @@ export function Waterfall({ detail: d }: { detail: Detail }) {
           </Button>
         </div>
       </div>
+      {requests.length > 0 && (
+        <div className="requestSearch">
+          <div className="requestControls">
+            <label className="search">
+              <Search size={15} aria-hidden />
+              <input
+                ref={search}
+                data-testid="wf-search"
+                aria-label={t.waterfall.search}
+                placeholder={t.waterfall.search}
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setCursor(0);
+                }}
+                onKeyDown={(event) => {
+                  if (event.nativeEvent.isComposing) return;
+                  if (event.key === 'Escape') clear();
+                  if (event.key !== 'Enter' || current === undefined) return;
+                  event.preventDefault();
+                  if (matches.length === 1 || event.ctrlKey || event.metaKey)
+                    setSelected({ type: 'request', index: current });
+                  else step(event.shiftKey ? -1 : 1);
+                }}
+              />
+            </label>
+            {query && (
+              <Button size="icon" variant="ghost" aria-label={t.waterfall.clear} onClick={clear}>
+                <X />
+              </Button>
+            )}
+            <span role="status" data-testid="wf-count">
+              {terms.length
+                ? matches.length
+                  ? position + 1 + ' / ' + matches.length
+                  : t.waterfall.noMatch
+                : null}
+            </span>
+            {matches.length > 1 && (
+              <>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label={t.waterfall.previous}
+                  onClick={() => step(-1)}
+                >
+                  <ChevronUp />
+                </Button>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label={t.waterfall.next}
+                  onClick={() => step(1)}
+                >
+                  <ChevronDown />
+                </Button>
+              </>
+            )}
+          </div>
+          {current !== undefined && (
+            <button
+              className="requestMatch"
+              data-testid="wf-open"
+              onClick={() => setSelected({ type: 'request', index: current })}
+            >
+              <PanelRightOpen size={16} aria-hidden />
+              <span>{t.waterfall.inspect}</span>
+              <code>{requests[current]!.label}</code>
+            </button>
+          )}
+        </div>
+      )}
       <div ref={scroll} className="timeline">
         <svg width={w} height={height} aria-label={t.waterfall.svgAria}>
           <text x="16" y="23">
@@ -194,7 +317,7 @@ export function Waterfall({ detail: d }: { detail: Detail }) {
           ))}
           {rows.map((row, i) => {
             const n = d.network[i]!;
-            const label = n.method + ' ' + requestLabel(n.url, d.snapshot.url);
+            const label = requests[i]!.label;
             const status = n.responseStatus ?? 0;
             const color =
               !status || status >= 500
@@ -205,9 +328,21 @@ export function Waterfall({ detail: d }: { detail: Detail }) {
                     ? 'var(--primary)'
                     : 'var(--success)';
             return (
-              <g key={n.id} {...interactive('request', i, label, `wf-req-${i}`)}>
+              <g
+                key={n.id}
+                {...interactive('request', i, label, `wf-req-${i}`)}
+                aria-current={i === current ? 'true' : undefined}
+                data-match={matched.has(i) ? 'true' : undefined}
+              >
                 <title>{label}</title>
-                <rect x="0" y={row.y - 26} width={w} height={52} fill="transparent" />
+                <rect
+                  className="rowBackground"
+                  x="0"
+                  y={row.y - 26}
+                  width={w}
+                  height={52}
+                  fill="transparent"
+                />
                 <text x={16} y={row.y - 3}>
                   {label.length > 22 ? label.slice(0, 20) + '…' : label}
                 </text>
@@ -355,7 +490,9 @@ function Drawer({
       ) : (
         <>
           <h3>{t.waterfall.triggerAttribution}</h3>
-          <pre>{triggers.map((e) => e.actionId + ' → ' + e.requestId).join('\n') || t.waterfall.none}</pre>
+          <pre>
+            {triggers.map((e) => e.actionId + ' → ' + e.requestId).join('\n') || t.waterfall.none}
+          </pre>
           <h3>{t.waterfall.responseOrder}</h3>
           <pre>
             {edges

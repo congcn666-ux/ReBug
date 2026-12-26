@@ -1,5 +1,55 @@
 .waterfall .sectionTitle {
   padding-block: 10px;
+  flex-wrap: wrap;
+}
+.requestSearch {
+  padding: 0 16px 12px;
+}
+.requestControls,
+.requestMatch {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+}
+.requestControls {
+  flex-wrap: wrap;
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+}
+.requestControls .search {
+  flex: 1 1 165px;
+  min-width: 0;
+  max-width: 420px;
+}
+.requestControls .search input {
+  min-width: 0;
+}
+.requestMatch {
+  width: 100%;
+  text-align: left;
+  color: var(--primary);
+  padding: 9px 0 0;
+}
+.requestMatch code {
+  color: var(--fg);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.requestMatch span,
+.requestMatch svg {
+  flex-shrink: 0;
+}
+.requestMatch:hover code {
+  text-decoration: underline;
+}
+.mark[data-match] .rowBackground {
+  fill: color-mix(in srgb, var(--primary) 6%, transparent);
+}
+.mark[aria-current] .rowBackground {
+  fill: color-mix(in srgb, var(--primary) 14%, transparent);
+  stroke: var(--primary);
 }
 .timeline {
   max-height: 60vh;
