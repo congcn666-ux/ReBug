@@ -33,7 +33,7 @@ The ordinary E2E suite uses headless browsers. Run the Windows native check sepa
 
 1. Start a focused branch. Keep unrelated formatting and generated bundles out of the change.
 2. Include a small regression test. Preserve request boundaries between inputs and distinguish a broken replay from a passing verification.
-3. Use a short conventional commit message such as `fix(engine): release cancelled requests [T37]`. Keep large changes reviewable.
+3. Use a short conventional commit message such as `fix(engine): release cancelled requests`. Keep large changes reviewable.
 4. Explain the observed failure, approach, commands run and remaining limits. For UI changes, include a screenshot with synthetic data. Never attach a real customer recording to an issue or PR.
 
 ## Distribution

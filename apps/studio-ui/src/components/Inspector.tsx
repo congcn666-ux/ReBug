@@ -7,11 +7,12 @@ import { Overview } from './Overview';
 import { Waterfall } from './waterfall/Waterfall';
 import { Button } from './ui/button';
 import './inspector.css';
-
 import { CodePanel } from './codegen/CodePanel';
 import { Audit } from './privacy/Audit';
 import { Runner } from './runner/Runner';
 import { Reduction } from './minimizer/Reduction';
+import { useI18n } from '../i18n';
+
 export function Inspector({
   id,
   detail,
@@ -25,6 +26,7 @@ export function Inspector({
   refresh: (id?: string) => Promise<void>;
   fail: (error: unknown) => void;
 }) {
+  const { t } = useI18n();
   const [tab, setTab] = useState('overview');
   const [kind, setKind] = useState<RunKind>('replay');
   const [target, setTarget] = useState('');
@@ -45,7 +47,7 @@ export function Inspector({
     },
     () => {
       setBusy(false);
-      fail('事件流连接已断开，请检查本地引擎。');
+      fail(t.inspector.streamDisconnected);
     },
   );
   const options = { bundleId: id, target: target.trim() || undefined };
@@ -72,35 +74,60 @@ export function Inspector({
           <div className="subtitle">
             <Globe size={14} />
             {detail.manifest.siteOrigin}
-            <span>{new Date(detail.manifest.createdAt).toLocaleString('zh-CN')}</span>
+            <span>{new Date(detail.manifest.createdAt).toLocaleString(t.localeTag)}</span>
           </div>
         </div>
         <div className="tools">
-          <Button disabled={busy} onClick={() => configure('replay')}>
+          <Button data-testid="action-replay" disabled={busy} onClick={() => configure('replay')}>
             <Play />
-            重放
+            {t.inspector.replay}
           </Button>
-          <Button variant="outline" disabled={busy} onClick={() => configure('minimize')}>
+          <Button
+            variant="outline"
+            data-testid="action-minimize"
+            disabled={busy}
+            onClick={() => configure('minimize')}
+          >
             <Scissors />
-            约简
+            {t.inspector.minimize}
           </Button>
-          <Button variant="outline" onClick={() => setTab('code')}>
+          <Button
+            variant="outline"
+            data-testid="action-codegen"
+            onClick={() => setTab('code')}
+          >
             <Code2 />
-            生成代码
+            {t.inspector.generateCode}
           </Button>
-          <Button variant="outline" disabled={busy} onClick={() => configure('verify')}>
+          <Button
+            variant="outline"
+            data-testid="action-verify"
+            disabled={busy}
+            onClick={() => configure('verify')}
+          >
             <ShieldCheck />
-            修复验证
+            {t.inspector.verifyFix}
           </Button>
         </div>
       </div>
       <Tabs.Root value={tab} onValueChange={setTab}>
-        <Tabs.List className="tabs" aria-label="复现包详情">
-          <Tabs.Trigger value="overview">概览</Tabs.Trigger>
-          <Tabs.Trigger value="waterfall">竞态瀑布图</Tabs.Trigger>
-          <Tabs.Trigger value="run">运行控制台{busy ? ' •' : ''}</Tabs.Trigger>
-          <Tabs.Trigger value="privacy">脱敏审计</Tabs.Trigger>
-          <Tabs.Trigger value="code">回归测试</Tabs.Trigger>
+        <Tabs.List className="tabs" aria-label={t.inspector.detailsAria}>
+          <Tabs.Trigger value="overview" data-testid="tab-overview">
+            {t.inspector.tabs.overview}
+          </Tabs.Trigger>
+          <Tabs.Trigger value="waterfall" data-testid="tab-waterfall">
+            {t.inspector.tabs.waterfall}
+          </Tabs.Trigger>
+          <Tabs.Trigger value="run" data-testid="tab-run">
+            {t.inspector.tabs.run}
+            {busy ? ' •' : ''}
+          </Tabs.Trigger>
+          <Tabs.Trigger value="privacy" data-testid="tab-privacy">
+            {t.inspector.tabs.privacy}
+          </Tabs.Trigger>
+          <Tabs.Trigger value="code" data-testid="tab-code">
+            {t.inspector.tabs.code}
+          </Tabs.Trigger>
         </Tabs.List>
         <Tabs.Content value="overview">
           <Overview detail={detail} />

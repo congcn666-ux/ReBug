@@ -10,7 +10,32 @@ import {
   buildBB03Fixture,
 } from '../../../../packages/engine/tests/e2e/bugbench-fixtures.js';
 
-it('loads the built Studio, imports via drag and drop and persists the local session', async () => {
+it('auto-detects zh-CN system locale by default', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'rebug-studio-zh-'));
+  const engine = await startEngineServer({
+    store: new FileWorkspaceStore(dir),
+    studioDir: resolve('apps/studio-ui/dist'),
+  });
+  const { browser } = await launchReplayBrowser();
+  try {
+    const ctx = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      locale: 'zh-CN',
+    });
+    const page = await ctx.newPage();
+    page.setDefaultTimeout(5000);
+    await page.goto(engine.studioUrl!);
+    await page.getByTestId('choose-file').waitFor();
+    expect(await page.getByTestId('choose-file').innerText()).toContain('选择文件');
+    await ctx.close();
+  } finally {
+    await browser.close();
+    await engine.close();
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+it('loads the built Studio, auto-detects en-US locale, switches language in Settings, and persists the local session', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'rebug-studio-'));
   const engine = await startEngineServer({
     store: new FileWorkspaceStore(dir),
@@ -18,17 +43,24 @@ it('loads the built Studio, imports via drag and drop and persists the local ses
   });
   const { browser } = await launchReplayBrowser();
   try {
-    const page = await browser.newPage({ viewport: { width: 1280, height: 800 } });
+    const ctx = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      locale: 'en-US',
+    });
+    const page = await ctx.newPage();
     page.setDefaultTimeout(5000);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(engine.studioUrl!);
-    await page.getByText('选择文件').waitFor();
+    await page.getByTestId('choose-file').waitFor();
+    expect(await page.getByTestId('choose-file').innerText()).toContain('Choose file');
+
     const capture = async (name: string) => {
       if (process.env.STUDIO_SHOTS)
         await page.screenshot({ path: join(process.env.STUDIO_SHOTS, name + '.png') });
     };
     await capture('empty');
+
     const bundle = buildBB01Fixture('https://example.test');
     bundle.causalGraph.responseOrderEdges[0]!.required = true;
     const bytes = await packRebugBundle(bundle);
@@ -39,36 +71,64 @@ it('loads the built Studio, imports via drag and drop and persists the local ses
     }, Array.from(bytes));
     await page.locator('main').dispatchEvent('drop', { dataTransfer });
     await page.getByRole('heading', { name: bundle.manifest.title! }).waitFor();
-    await page.getByPlaceholder('搜索名称或站点').fill('no-match');
-    await page.getByText('未找到匹配的复现包').waitFor();
-    await page.getByPlaceholder('搜索名称或站点').fill('');
+    await page.getByTestId('workspace-search').fill('no-match');
+    await page.getByTestId('workspace-empty').waitFor();
+    await page.getByTestId('workspace-search').fill('');
     await capture('dark');
-    await page.getByText('必要竞态').waitFor();
-    await page.getByRole('tab', { name: '竞态瀑布图' }).click();
-    await page.getByText('必要竞态', { exact: true }).waitFor();
-    await capture('waterfall');
-    await page.getByLabel('放大时间轴').click();
+    await page.getByTestId('race-badge').waitFor();
+    expect(await page.getByTestId('race-badge').innerText()).toContain('Required Race');
+
+    await page.getByTestId('tab-waterfall').click();
+    await page.getByTestId('wf-race-edge').waitFor();
+    expect(await page.getByTestId('wf-race-edge').textContent()).toBe('Required Race');
+    await capture('waterfall-en');
+
+    // Switch to Chinese via Settings modal and verify live update + persistence
+    await page.getByTestId('open-settings').click();
+    await page.getByTestId('settings-dialog').waitFor();
+    await capture('settings-en');
+    await page.getByTestId('lang-zh-CN').click();
+    await capture('settings-zh');
+    await page.getByTestId('settings-close').click();
+    expect(await page.getByTestId('wf-race-edge').textContent()).toBe('必要竞态');
+    await capture('waterfall-zh');
+
+    await page.reload();
+    await page.getByRole('heading', { name: bundle.manifest.title! }).waitFor();
+    expect(await page.getByTestId('race-badge').innerText()).toContain('必要竞态');
+
+    // Switch back to English via Settings modal
+    await page.getByTestId('open-settings').click();
+    await page.getByTestId('lang-en').click();
+    await page.getByTestId('settings-close').click();
+    expect(await page.getByTestId('race-badge').innerText()).toContain('Required Race');
+
+    await page.getByTestId('tab-waterfall').click();
+    await page.getByTestId('zoom-in').click();
     await page.getByText('2×').waitFor();
-    await page.getByRole('button', { name: 'GET /api/search?q=苹果', exact: true }).click();
+    await page.getByTestId('wf-req-0').click();
     await page.getByText('act_1 → req_apple').waitFor();
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: '操作 1 input' }).click();
-    await page.getByText('定位策略').waitFor();
-    await page.getByLabel('关闭检查').click();
-    await page.getByRole('button', { name: '重放', exact: true }).click();
-    await page.getByRole('button', { name: '开始重放' }).waitFor();
-    await page.getByRole('button', { name: '生成代码' }).click();
+    await page.getByTestId('wf-action-0').click();
+    await page.getByTestId('event-drawer').waitFor();
+    await page.getByTestId('drawer-close').click();
+
+    await page.getByTestId('action-replay').click();
+    await page.getByTestId('run-start').waitFor();
+    await page.getByTestId('action-codegen').click();
     await page.getByText('createDeferred', { exact: false }).first().waitFor();
-    await page.getByRole('tab', { name: '概览' }).click();
-    await page.getByLabel('切换主题').click();
+    await page.getByTestId('tab-overview').click();
+    await page.getByTestId('toggle-theme').click();
     await page.reload();
     await page.getByRole('heading', { name: bundle.manifest.title! }).waitFor();
     expect(await page.locator('.studio.light').count()).toBe(1);
     await capture('light');
+
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
     await page.getByRole('heading', { name: bundle.manifest.title! }).waitFor();
     await capture('mobile');
+
     const form = buildBB03Fixture('https://example.test', 10);
     form.diagnostics.push({
       kind: 'js-error',
@@ -85,13 +145,14 @@ it('loads the built Studio, imports via drag and drop and persists the local ses
       buffer: Buffer.from(await packRebugBundle(form)),
     });
     await page.getByRole('heading', { name: form.manifest.title! }).waitFor();
-    await page.getByRole('tab', { name: '竞态瀑布图' }).click();
-    await page.getByRole('button', { name: '诊断 TypeError: discount' }).click();
-    await page.getByText('异常详情').waitFor();
+    await page.getByTestId('tab-waterfall').click();
+    await page.getByTestId('wf-diag-0').click();
+    await page.getByTestId('event-drawer').waitFor();
     await page.keyboard.press('Escape');
     await capture('form');
     expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
     expect(errors).toEqual([]);
+    await ctx.close();
   } finally {
     await browser.close();
     await engine.close();

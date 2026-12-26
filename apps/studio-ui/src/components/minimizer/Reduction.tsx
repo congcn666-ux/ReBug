@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { EngineEvent } from '@rebug/server';
 import type { Client, Detail } from '../../connection';
 import { Button } from '../ui/button';
+import { useI18n } from '../../i18n';
 import './reduction.css';
 
 type Result = Awaited<ReturnType<Client['minimized']>>;
@@ -32,6 +33,7 @@ export function Reduction({
   refresh: (id?: string) => Promise<void>;
   fail: (e: unknown) => void;
 }) {
+  const { t } = useI18n();
   const [result, setResult] = useState<Result>();
   const [saving, setSaving] = useState(false);
   const last = events.at(-1);
@@ -74,24 +76,25 @@ export function Reduction({
   return (
     <section className="surface reduction">
       <div className="sectionTitle">
-        <h2>约简进度</h2>
+        <h2>{t.reduction.title}</h2>
         <span>
-          {latest?.stage ?? '原始路径'} · 第 {latest?.round ?? 0} 轮 ·{' '}
-          {summary?.stats?.probesUsed ?? latest?.probesUsed ?? 0} 次探测
+          {t.reduction.meta(
+            latest?.stage ?? t.reduction.originalPath,
+            latest?.round ?? 0,
+            summary?.stats?.probesUsed ?? latest?.probesUsed ?? 0,
+          )}
         </span>
       </div>
       <div className="curve">
         <div>
-          <strong>
-            {counts[0]} → {counts.at(-1)} 步
-          </strong>
+          <strong>{t.reduction.stepsTransition(counts[0]!, counts.at(-1)!)}</strong>
           <p>
             {summary
-              ? '约简率 ' + ((summary.stats?.reductionRatio ?? 0) * 100).toFixed(1) + '%'
-              : '当前最短路径'}
+              ? t.reduction.reductionRate(((summary.stats?.reductionRatio ?? 0) * 100).toFixed(1))
+              : t.reduction.currentShortest}
           </p>
         </div>
-        <svg viewBox="0 0 700 132" role="img" aria-label="步数收敛曲线">
+        <svg viewBox="0 0 700 132" role="img" aria-label={t.reduction.curveAria}>
           {[18, 65, 112].map((y) => (
             <path key={y} d={'M26 ' + y + 'H662'} stroke="var(--line)" strokeDasharray="5 4" />
           ))}
@@ -117,24 +120,24 @@ export function Reduction({
         <>
           <div className="compare">
             <div>
-              <h3>原始操作 · {detail.actions.length}</h3>
+              <h3>{t.reduction.originalActions(detail.actions.length)}</h3>
               <Steps actions={detail.actions} kept={kept} />
             </div>
             <div>
-              <h3>约简后 · {result.actions.length}</h3>
+              <h3>{t.reduction.minimizedActions(result.actions.length)}</h3>
               <Steps actions={result.actions} kept={kept} />
             </div>
           </div>
           <div className="sectionTitle">
             <span>
-              必要竞态　
+              {t.reduction.requiredRaces}{' '}
               {result.edges
                 .filter((e) => e.required)
                 .map((e) => e.beforeRequestId + ' → ' + e.afterRequestId)
-                .join('，') || '无'}
+                .join(', ') || t.reduction.none}
             </span>
-            <Button disabled={saving} onClick={() => void promote()}>
-              加入工作区
+            <Button data-testid="promote-minimized" disabled={saving} onClick={() => void promote()}>
+              {t.reduction.addToWorkspace}
             </Button>
           </div>
         </>

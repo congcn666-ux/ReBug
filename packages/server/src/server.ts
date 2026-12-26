@@ -110,7 +110,7 @@ function buildApp(
       const bytes = await store.readBundle(c.req.param('id'), true);
       const { manifest } = await unpackRebugBundle(bytes);
       return c.json(
-        await store.importBundle(bytes, (manifest.title || manifest.bundleId) + ' · 已约简'),
+        await store.importBundle(bytes, (manifest.title || manifest.bundleId) + ' · Minimized'),
         201,
       );
     })

@@ -3,6 +3,7 @@ import { invoke, isTauri } from '@tauri-apps/api/core';
 import type { AppType, EngineEvent, RunInput, RunKind } from '@rebug/server';
 import type { RebugBundle, WorkspaceBundleEntry } from '@rebug/protocol';
 import { useEffect, useRef } from 'react';
+import { getMessages } from './i18n';
 
 export type Detail = Omit<RebugBundle, 'screenshots'> & { screenshots: Record<string, string> };
 type Session = { token: string; initialBundleId?: string };
@@ -14,11 +15,11 @@ async function checked<T>(response: {
   json(): Promise<T>;
 }): Promise<T> {
   if (!response.ok) {
-    if (response.status === 401 || response.status === 403)
-      throw new Error('连接已失效，请从 ReBug 重新打开工作台。');
-    if (response.status === 400) throw new Error('请检查复现包格式和输入参数。');
-    if (response.status === 404) throw new Error('未找到复现包，请刷新工作区。');
-    throw new Error('引擎请求失败（HTTP ' + response.status + '）');
+    const msg = getMessages().connection;
+    if (response.status === 401 || response.status === 403) throw new Error(msg.authExpired);
+    if (response.status === 400) throw new Error(msg.badRequest);
+    if (response.status === 404) throw new Error(msg.notFound);
+    throw new Error(msg.httpError(response.status));
   }
   return response.json();
 }
@@ -27,9 +28,7 @@ async function session(): Promise<Connection> {
   if (isTauri()) {
     const connection = await invoke<Connection>('get_engine_connection');
     if (connection.browserAvailable === false) {
-      throw new Error(
-        '无法启动浏览器。请安装 Edge 或 Chrome，或运行 npx playwright install chromium，然后退出并重新打开 Studio。',
-      );
+      throw new Error(getMessages().connection.noBrowser);
     }
     return connection;
   }
@@ -42,7 +41,7 @@ async function session(): Promise<Connection> {
     sessionStorage.setItem(key, JSON.stringify(info));
   } else {
     const cached = sessionStorage.getItem(key);
-    if (!cached) throw new Error('请使用 rebug studio --web 输出的启动链接打开工作台。');
+    if (!cached) throw new Error(getMessages().connection.needLaunchLink);
     info = JSON.parse(cached);
   }
   return { ...info, port: Number(location.port) };
@@ -63,7 +62,7 @@ export async function connect() {
       return checked(await api.bundles[':id'].detail.$post({ param: { id } }));
     },
     async importFile(file: File) {
-      if (!/\.rebug$/i.test(file.name)) throw new Error('仅支持 .rebug 或 .min.rebug 文件。');
+      if (!/\.rebug$/i.test(file.name)) throw new Error(getMessages().connection.invalidFileExt);
       return checked<WorkspaceBundleEntry>(
         await fetch(url + '/api/bundles', { method: 'POST', headers, body: file }),
       );

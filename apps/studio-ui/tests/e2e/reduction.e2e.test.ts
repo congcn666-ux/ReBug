@@ -25,22 +25,21 @@ it('shows BB-03 convergence and opens the reduced recording', async () => {
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     await page.goto(engine.studioUrl!);
-    const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
-    await press('约简');
-    await press('开始约简');
+    await page.getByTestId('action-minimize').click();
+    await page.getByTestId('run-start').click();
     await page.locator('.curve svg circle').nth(1).waitFor();
-    await page.getByRole('button', { name: '加入工作区' }).waitFor();
+    await page.getByTestId('promote-minimized').waitFor();
     expect(await page.locator('li[data-cut=true]').count()).toBe(30);
     if (process.env.STUDIO_SHOTS)
       await page.screenshot({ path: join(process.env.STUDIO_SHOTS, 'reduced.png') });
-    await press('加入工作区');
-    await page.getByText('BB-03 Deep Form TypeError · 已约简').waitFor();
+    await page.getByTestId('promote-minimized').click();
+    await page.getByText('BB-03 Deep Form TypeError · Minimized').waitFor();
     await page.locator('.metrics b').getByText('5', { exact: true }).waitFor();
     expect((await store.listBundles()).length).toBe(2);
-    await press('生成代码');
+    await page.getByTestId('action-codegen').click();
     const preview = page.locator('.codePanel pre');
     await preview.locator('.keyword').first().waitFor();
-    await page.getByLabel('生成模式').selectOption('live');
+    await page.getByTestId('code-mode').selectOption('live');
     await page.locator('.codePanel .comment').filter({ hasText: 'live mode' }).waitFor();
     expect(await preview.textContent()).toContain('85.7% reduction');
     await page.evaluate(() => {
@@ -52,18 +51,18 @@ it('shows BB-03 convergence and opens the reduced recording', async () => {
         },
       });
     });
-    await press('复制');
-    await page.getByText('已复制').waitFor();
+    await page.getByTestId('code-copy').click();
+    await page.locator('[data-testid="code-status"][data-status="copied"]').waitFor();
     expect(await page.locator('body').getAttribute('data-copied')).toBe(
       await preview.textContent(),
     );
     const download = page.waitForEvent('download');
-    await press('保存测试');
+    await page.getByTestId('code-save').click();
     const file = await download;
     expect(file.suggestedFilename()).toMatch(/\.spec\.ts$/);
     expect(await readFile(await file.path(), 'utf8')).toBe(await preview.textContent());
-    await page.getByRole('tab', { name: '脱敏审计' }).click();
-    await page.getByText('已执行脱敏').waitFor();
+    await page.getByTestId('tab-privacy').click();
+    await page.locator('[data-testid="audit-status"][data-state="fixed"]').waitFor();
     expect(errors).toEqual([]);
   } finally {
     await browser.close();

@@ -2,15 +2,57 @@ import { extractLocatorBundle, type CaptureSession } from '@rebug/capture-core';
 import type { PrivacySanitizerOptions } from '@rebug/privacy';
 import type { BugOracle, PrivacyReport } from '@rebug/protocol';
 
+export type SdkLocale = 'auto' | 'en' | 'zh-CN';
+
 export interface FloatingWidgetOptions {
   session: CaptureSession;
   position?: 'bottom-right' | 'bottom-left';
   buttonLabel?: string;
+  locale?: SdkLocale;
   privacy?: PrivacySanitizerOptions;
   onExport?: (blob: Blob, summary: { filename: string; report: PrivacyReport }) => void | Promise<void>;
   targetDocument?: Document;
   targetWindow?: Window & typeof globalThis;
 }
+
+function resolveSdkLocale(pref: SdkLocale | undefined, win: Window & typeof globalThis): 'en' | 'zh-CN' {
+  if (pref === 'en' || pref === 'zh-CN') return pref;
+  const langs = win.navigator?.languages?.length ? win.navigator.languages : [win.navigator?.language];
+  for (const lang of langs) {
+    if (!lang) continue;
+    const lower = lang.toLowerCase();
+    if (lower.startsWith('zh')) return 'zh-CN';
+    if (lower.startsWith('en')) return 'en';
+  }
+  return 'en';
+}
+
+const SDK_TEXT = {
+  en: {
+    fab: 'Report Bug',
+    title: 'ReBug Local Bug Report',
+    placeholder: 'Brief description (optional)',
+    pick: 'Pick Buggy Area',
+    exportBtn: 'Redact & Export .rebug',
+    hint: 'Sensitive data is redacted locally before export.',
+    picked: (sel: string) => `Marked element: ${sel}`,
+    stats: (a: number, n: number, d: number) => `Buffered ${a} actions / ${n} requests / ${d} diagnostics`,
+    exporting: 'Redacting and packing locally…',
+    exported: (c: number, f: string) => `Redacted ${c} item(s) and exported ${f}`,
+  },
+  'zh-CN': {
+    fab: '上报缺陷',
+    title: 'ReBug 本地故障反馈',
+    placeholder: '简要描述问题（可选）',
+    pick: '点选异常区域',
+    exportBtn: '脱敏并导出 .rebug',
+    hint: '所有敏感数据将在本地脱敏后再导出。',
+    picked: (sel: string) => `已标注异常元素：${sel}`,
+    stats: (a: number, n: number, d: number) => `已缓冲 ${a} 步交互 / ${n} 条网络请求 / ${d} 条诊断`,
+    exporting: '正在本地脱敏并打包...',
+    exported: (c: number, f: string) => `已脱敏 ${c} 处敏感信息并导出 ${f}`,
+  },
+} as const;
 
 const WIDGET_CSS = `
   :host { all: initial; }
@@ -49,6 +91,7 @@ const WIDGET_CSS = `
 export function mountFloatingWidget(options: FloatingWidgetOptions): () => void {
   const doc = options.targetDocument ?? document;
   const win = options.targetWindow ?? window;
+  const t = SDK_TEXT[resolveSdkLocale(options.locale, win)];
   const side = options.position === 'bottom-left' ? 'left: 18px;' : 'right: 18px;';
 
   const host = doc.createElement('div');
@@ -63,7 +106,7 @@ export function mountFloatingWidget(options: FloatingWidgetOptions): () => void 
   fab.type = 'button';
   fab.className = 'rb-fab';
   fab.setAttribute('style', side);
-  fab.innerHTML = `<span class="rb-dot"></span><span>${options.buttonLabel ?? 'Report Bug'}</span>`;
+  fab.innerHTML = `<span class="rb-dot"></span><span>${options.buttonLabel ?? t.fab}</span>`;
   shadow.appendChild(fab);
 
   const hl = doc.createElement('div');
@@ -74,13 +117,13 @@ export function mountFloatingWidget(options: FloatingWidgetOptions): () => void 
   panel.className = 'rb-panel';
   panel.setAttribute('style', side);
   panel.innerHTML = `
-    <div style="font-weight:700;font-size:13px;margin-bottom:6px;">ReBug 本地故障反馈</div>
-    <input class="rb-input" data-title placeholder="简要描述问题（可选）" />
+    <div style="font-weight:700;font-size:13px;margin-bottom:6px;">${t.title}</div>
+    <input class="rb-input" data-title placeholder="${t.placeholder}" />
     <div class="rb-row">
-      <button type="button" class="rb-btn" data-pick>点选异常区域</button>
-      <button type="button" class="rb-btn rb-btn-primary" data-export>脱敏并导出 .rebug</button>
+      <button type="button" class="rb-btn" data-pick>${t.pick}</button>
+      <button type="button" class="rb-btn rb-btn-primary" data-export>${t.exportBtn}</button>
     </div>
-    <div class="rb-meta" data-meta>所有敏感数据将在本地脱敏后再导出。</div>
+    <div class="rb-meta" data-meta>${t.hint}</div>
   `;
   shadow.appendChild(panel);
   doc.documentElement.appendChild(host);
@@ -123,13 +166,13 @@ export function mountFloatingWidget(options: FloatingWidgetOptions): () => void 
     options.session.setOracle(oracle);
     stopPicking();
     panel.classList.add('open');
-    metaEl.textContent = `已标注异常元素：${locator.testId ?? locator.cssSelector}`;
+    metaEl.textContent = t.picked(locator.testId ?? locator.cssSelector);
   };
 
   fab.addEventListener('click', () => {
     panel.classList.toggle('open');
     const st = options.session.getStats();
-    metaEl.textContent = `已缓冲 ${st.actionCount} 步交互 / ${st.networkCount} 条网络请求 / ${st.diagnosticCount} 条诊断`;
+    metaEl.textContent = t.stats(st.actionCount, st.networkCount, st.diagnosticCount);
   });
 
   panel.querySelector('[data-pick]')?.addEventListener('click', () => {
@@ -141,7 +184,7 @@ export function mountFloatingWidget(options: FloatingWidgetOptions): () => void 
   });
 
   panel.querySelector('[data-export]')?.addEventListener('click', async () => {
-    metaEl.textContent = '正在本地脱敏并打包...';
+    metaEl.textContent = t.exporting;
     const title = titleInput.value.trim() || undefined;
     const result = await options.session.exportArchive({
       title,
@@ -161,7 +204,7 @@ export function mountFloatingWidget(options: FloatingWidgetOptions): () => void 
       win.setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    metaEl.textContent = `已脱敏 ${result.report.totalReplacements} 处敏感信息并导出 ${filename}`;
+    metaEl.textContent = t.exported(result.report.totalReplacements, filename);
   });
 
   return () => {

@@ -1,44 +1,49 @@
 import { ShieldCheck, ShieldAlert } from 'lucide-react';
 import type { PrivacyReport } from '@rebug/protocol';
+import { useI18n } from '../../i18n';
 
 export function Audit({ report }: { report: PrivacyReport }) {
+  const { t } = useI18n();
   return (
     <div className="overview">
       <section className="surface">
         <div className="sectionTitle">
-          <h2>{report.sanitized ? <ShieldCheck /> : <ShieldAlert />}脱敏报告</h2>
-          <strong data-state={report.sanitized ? 'fixed' : 'still-failing'}>
-            {report.sanitized ? '已执行脱敏' : '未确认脱敏'}
+          <h2>
+            {report.sanitized ? <ShieldCheck /> : <ShieldAlert />}
+            {t.audit.title}
+          </h2>
+          <strong
+            data-testid="audit-status"
+            data-state={report.sanitized ? 'fixed' : 'still-failing'}
+          >
+            {report.sanitized ? t.audit.sanitized : t.audit.unverified}
           </strong>
         </div>
-        <p className="oracle">
-          共替换 {report.totalReplacements} 处　
-          {report.pseudonymized ? '已使用一致化替名' : '未使用一致化替名'}
-        </p>
+        <p className="oracle">{t.audit.summary(report.totalReplacements, report.pseudonymized)}</p>
         <div className="tools padded">
           {Object.entries(report.hitsByCategory).map(([category, count]) => (
             <code className="rounded bg-muted px-3 py-1" key={category}>
-              {category}　{count}
+              {category} {count}
             </code>
           ))}
         </div>
       </section>
       <section className="surface">
         <div className="sectionTitle">
-          <h2>命中字段</h2>
-          <span>仅显示路径和规则</span>
+          <h2>{t.audit.matchedFields}</h2>
+          <span>{t.audit.pathsOnlyHint}</span>
         </div>
         {report.hits.length === 0 ? (
-          <p className="oracle">录制包中没有命中记录。</p>
+          <p className="oracle">{t.audit.noHits}</p>
         ) : (
           <div className="tableWrap">
             <table>
               <thead>
                 <tr>
-                  <th>字段路径</th>
-                  <th>类型</th>
-                  <th>规则</th>
-                  <th>次数</th>
+                  <th>{t.audit.columns.path}</th>
+                  <th>{t.audit.columns.category}</th>
+                  <th>{t.audit.columns.rule}</th>
+                  <th>{t.audit.columns.count}</th>
                 </tr>
               </thead>
               <tbody>

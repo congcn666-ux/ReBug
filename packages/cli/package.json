@@ -1,6 +1,6 @@
 {
   "name": "@rebug/cli",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Command-line interface for ReBug deterministic bug reproduction, minimization, Playwright test generation, and verification",
   "type": "module",
   "bin": {
@@ -35,5 +35,6 @@
   "devDependencies": {
     "@rebug/bugbench": "workspace:*",
     "@rebug/studio-ui": "workspace:*"
-  }
+  },
+  "license": "SEE LICENSE IN LICENSE"
 }

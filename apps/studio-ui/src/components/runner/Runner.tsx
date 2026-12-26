@@ -3,30 +3,22 @@ import type { EngineEvent, RunKind, RunInput, RunSummary } from '@rebug/server';
 import type { Client, Detail } from '../../connection';
 import { Square, Terminal } from 'lucide-react';
 import { Button } from '../ui/button';
+import { useI18n, type Messages } from '../../i18n';
 import './runner.css';
 
-const names = { replay: '重放', minimize: '约简', verify: '修复验证' };
-const stages = {
-  'request-in-flight': '请求发出',
-  'request-waiting-predecessors': '等待前置响应',
-  'request-fulfilled': '放行响应',
-  'request-aborted': '已取消请求',
-  'deadlock-guard-triggered': '等待超时',
-};
-
-function formatEvent(e: EngineEvent): string {
+function formatEvent(e: EngineEvent, t: Messages): string {
   switch (e.type) {
     case 'replay-started':
-      return '开始重放 · ' + e.targetUrl;
+      return t.runner.replayStarted(e.targetUrl);
     case 'action-start':
       return `[${e.index + 1}/${e.total}] ${e.action.kind} ${e.action.locator?.testId ?? e.action.id}`;
     case 'action-done':
-      return '操作完成 · ' + e.actionId + ' ' + (e.strategy ?? '');
+      return t.runner.actionDone(e.actionId, e.strategy);
     case 'action-error':
-      return '操作中断 · ' + e.error;
+      return t.runner.actionError(e.error);
     case 'barrier':
       return [
-        stages[e.event.type],
+        t.runner.stages[e.event.type],
         e.event.requestId,
         e.event.predecessors?.join(', '),
         e.event.detail,
@@ -36,18 +28,18 @@ function formatEvent(e: EngineEvent): string {
     case 'replay-finished':
       return e.status + ' · ' + e.reason + ' · ' + e.elapsedMs + ' ms';
     case 'round':
-      return '第 ' + e.round.round + ' 轮 · ' + e.round.verdict + ' · ' + e.round.reason;
+      return t.runner.roundLog(e.round.round, e.round.verdict, e.round.reason);
     case 'progress':
-      return (
-        e.progress.stage +
-        ' · ' +
-        e.progress.probesUsed +
-        ' 次探测 · 保留 ' +
-        e.progress.bestActionCount +
-        ' 步'
+      return t.runner.progressLog(
+        e.progress.stage,
+        e.progress.probesUsed,
+        e.progress.bestActionCount,
       );
     case 'finished':
-      return e.summary.error ?? (e.summary.status === 'cancelled' ? '运行已取消' : '运行结束');
+      return (
+        e.summary.error ??
+        (e.summary.status === 'cancelled' ? t.runner.runCancelled : t.runner.runFinished)
+      );
   }
 }
 
@@ -60,6 +52,7 @@ function Screenshots({
   summary: RunSummary;
   original?: string;
 }) {
+  const { t } = useI18n();
   const [final, setFinal] = useState('');
   const [error, setError] = useState(false);
   useEffect(() => {
@@ -81,19 +74,19 @@ function Screenshots({
   return (
     <div className="shots">
       <figure>
-        <figcaption>原始失败截图</figcaption>
+        <figcaption>{t.runner.originalShot}</figcaption>
         {original ? (
-          <img alt="原始失败截图" src={'data:image/png;base64,' + original} />
+          <img alt={t.runner.originalShot} src={'data:image/png;base64,' + original} />
         ) : (
-          <p>原包未附截图</p>
+          <p>{t.runner.noOriginalShot}</p>
         )}
       </figure>
       <figure>
-        <figcaption>本次运行截图</figcaption>
+        <figcaption>{t.runner.currentShot}</figcaption>
         {final ? (
-          <img alt="本次运行截图" src={'data:image/png;base64,' + final} />
+          <img alt={t.runner.currentShot} src={'data:image/png;base64,' + final} />
         ) : (
-          <p>{error ? '截图读取失败' : '正在读取截图'}</p>
+          <p>{error ? t.runner.shotFailed : t.runner.shotLoading}</p>
         )}
       </figure>
     </div>
@@ -125,6 +118,7 @@ export function Runner({
   start,
   cancel,
 }: RunnerProps) {
+  const { t } = useI18n();
   const [mode, setMode] = useState<'mock' | 'live'>('mock');
   const [rate, setRate] = useState<RunInput['playbackRate']>(1);
   const [headed, setHeaded] = useState(false);
@@ -141,7 +135,7 @@ export function Runner({
     <div className="runner">
       <section className="surface">
         <div className="sectionTitle">
-          <h2>{names[kind]}</h2>
+          <h2>{t.runner.kinds[kind]}</h2>
           {result && (
             <strong data-result={result}>
               {result} · {summary?.elapsedMs} ms
@@ -162,8 +156,9 @@ export function Runner({
           }}
         >
           <label className="target">
-            目标地址
+            {t.runner.targetUrl}
             <input
+              data-testid="run-target"
               type="url"
               placeholder={detail.snapshot.url}
               value={target}
@@ -172,8 +167,9 @@ export function Runner({
             />
           </label>
           <label>
-            网络模式
+            {t.runner.networkMode}
             <select
+              data-testid="run-mode"
               disabled={busy}
               value={mode}
               onChange={(e) => setMode(e.target.value === 'live' ? 'live' : 'mock')}
@@ -184,8 +180,9 @@ export function Runner({
           </label>
           {kind === 'replay' && (
             <label>
-              重放速度
+              {t.runner.playbackSpeed}
               <select
+                data-testid="run-speed"
                 disabled={busy}
                 value={rate}
                 onChange={(e) => setRate(Number(e.target.value) as RunInput['playbackRate'])}
@@ -200,8 +197,9 @@ export function Runner({
           )}
           {kind === 'verify' && (
             <label>
-              验证轮次
+              {t.runner.verifyRuns}
               <input
+                data-testid="run-count"
                 required
                 type="number"
                 min={1}
@@ -220,32 +218,43 @@ export function Runner({
                 disabled={busy}
                 onChange={(e) => setHeaded(e.target.checked)}
               />
-              有头调试
+              {t.runner.headedDebug}
             </label>
           )}
           {busy ? (
-            <Button variant="outline" type="button" disabled={!runId} onClick={cancel}>
+            <Button
+              variant="outline"
+              type="button"
+              data-testid="run-cancel"
+              disabled={!runId}
+              onClick={cancel}
+            >
               <Square />
-              取消
+              {t.runner.cancel}
             </Button>
           ) : (
-            <Button type="submit">开始{names[kind]}</Button>
+            <Button type="submit" data-testid="run-start">
+              {t.runner.startButton[kind]}
+            </Button>
           )}
         </form>
       </section>
       {rounds.length > 0 && (
         <div className="surface">
           <div className="sectionTitle">
-            <h2>逐轮结果</h2>
-            <span>
-              通过 {rounds.filter((e) => e.round.verdict === 'FIXED').length} / {rounds.length}
+            <h2>{t.runner.roundResults}</h2>
+            <span data-testid="verify-passed-summary">
+              {t.runner.passedOf(
+                rounds.filter((e) => e.round.verdict === 'FIXED').length,
+                rounds.length,
+              )}
             </span>
           </div>
           {rounds.map(({ round: r }) => (
             <details key={r.round}>
               <summary>
-                第 {r.round} 轮　<strong data-result={r.verdict}>{r.verdict}</strong>　{r.elapsedMs}{' '}
-                ms
+                {t.runner.roundLabel(r.round)}{' '}
+                <strong data-result={r.verdict}>{r.verdict}</strong> {r.elapsedMs} ms
               </summary>
               <p>{r.reason}</p>
               {r.newPageErrors.map((e, i) => (
@@ -264,25 +273,25 @@ export function Runner({
         <div className="sectionTitle">
           <h2>
             <Terminal size={17} />
-            事件日志
+            {t.runner.eventLog}
           </h2>
-          <span>{busy ? '运行中' : events.length + ' 条记录'}</span>
+          <span>{busy ? t.runner.running : t.runner.entryCount(events.length)}</span>
         </div>
         <div role="log" ref={log}>
           {events.length
             ? events.slice(-300).map((e, i) => (
-                <div key={i} className={e.type}>
+                <div key={i} className={e.type} data-barrier={e.type === 'barrier' ? e.event.type : undefined}>
                   <time>
                     {'timestampMs' in e
-                      ? new Date(e.timestampMs).toLocaleTimeString('zh-CN', { hour12: false }) +
+                      ? new Date(e.timestampMs).toLocaleTimeString(t.localeTag, { hour12: false }) +
                         '.' +
                         String(e.timestampMs % 1000).padStart(3, '0')
                       : '—'}
                   </time>
-                  {formatEvent(e)}
+                  {formatEvent(e, t)}
                 </div>
               ))
-            : '启动后在此查看操作、网络屏障和断言结果。'}
+            : t.runner.emptyLog}
         </div>
       </section>
       {summary && (

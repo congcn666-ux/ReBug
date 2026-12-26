@@ -32,27 +32,26 @@ it('compares the buggy and fixed BB-01 runs through Studio controls and screensh
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(engine.studioUrl!);
-    const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
-    await press('重放');
-    await page.getByLabel('目标地址').fill(target.url + '?mode=buggy');
-    await page.getByLabel('重放速度').selectOption('2');
-    await page.getByLabel('网络模式').selectOption('live');
-    await press('开始重放');
+    await page.getByTestId('action-replay').click();
+    await page.getByTestId('run-target').fill(target.url + '?mode=buggy');
+    await page.getByTestId('run-speed').selectOption('2');
+    await page.getByTestId('run-mode').selectOption('live');
+    await page.getByTestId('run-start').click();
     await page.locator('[data-result=REPRODUCED]').waitFor();
-    expect(await page.getByRole('log').innerText()).toContain('放行响应');
-    await page.getByLabel('目标地址').fill(target.url + '?mode=fixed');
-    await press('开始重放');
+    expect(await page.locator('[role=log] [data-barrier="request-fulfilled"]').count()).toBeGreaterThan(0);
+    await page.getByTestId('run-target').fill(target.url + '?mode=fixed');
+    await page.getByTestId('run-start').click();
     await page.locator('[data-result=NOT_REPRODUCED]').waitFor();
-    await press('修复验证');
-    await page.getByLabel('验证轮次').fill('2');
-    await page.getByLabel('网络模式').selectOption('mock');
-    await page.getByLabel('目标地址').fill(target.url + '?mode=buggy');
-    await press('开始修复验证');
+    await page.getByTestId('action-verify').click();
+    await page.getByTestId('run-count').fill('2');
+    await page.getByTestId('run-mode').selectOption('mock');
+    await page.getByTestId('run-target').fill(target.url + '?mode=buggy');
+    await page.getByTestId('run-start').click();
     await page.locator('.sectionTitle [data-result=STILL_FAILING]').waitFor();
-    await page.getByLabel('目标地址').fill(target.url + '?mode=fixed');
-    await press('开始修复验证');
+    await page.getByTestId('run-target').fill(target.url + '?mode=fixed');
+    await page.getByTestId('run-start').click();
     await page.locator('.sectionTitle [data-result=FIXED]').waitFor();
-    await page.getByText('通过 2 / 2').waitFor();
+    expect(await page.getByTestId('verify-passed-summary').innerText()).toContain('2 / 2');
     await page.waitForFunction(
       () =>
         document.images.length === 2 &&
@@ -67,8 +66,8 @@ it('compares the buggy and fixed BB-01 runs through Studio controls and screensh
         path: join(process.env.STUDIO_SHOTS, 'verified.png'),
         fullPage: true,
       });
-    await press('开始修复验证');
-    await press('取消');
+    await page.getByTestId('run-start').click();
+    await page.getByTestId('run-cancel').click();
     await page.locator('[data-result=cancelled]').waitFor();
     expect(errors).toEqual([]);
   } finally {

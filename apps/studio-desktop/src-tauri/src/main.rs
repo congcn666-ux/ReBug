@@ -14,7 +14,7 @@ async fn get_engine_connection(host: State<'_, Host>) -> Result<Connection, Stri
     let pending = host.1.clone();
     tauri::async_runtime::spawn_blocking(move || pending.wait())
         .await
-        .map_err(|_| "本地引擎连接中断，请重新打开 Studio。")?
+        .map_err(|_| "Local engine connection interrupted. Reopen Studio.")?
         .map_err(|message| {
             let status = host
                 .0
@@ -22,7 +22,7 @@ async fn get_engine_connection(host: State<'_, Host>) -> Result<Connection, Stri
                 .ok()
                 .and_then(|mut engine| engine.as_mut()?.exit_code());
             match status {
-                Some(code) => format!("{message}（退出码 {code}）"),
+                Some(code) => format!("{message} (exit code {code})"),
                 None => message.to_owned(),
             }
         })

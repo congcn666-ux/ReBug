@@ -1,14 +1,72 @@
 import { extractLocatorBundle } from '@rebug/capture-core';
 import type { BugOracle } from '@rebug/protocol';
+import { detectSystemLocale, type ExtLocale } from '../shared/i18n.js';
 
 type DomMatcher = Extract<BugOracle, { kind: 'dom-state' }>['matcher'];
 
 export interface ElementPickerOptions {
   targetDocument?: Document;
   targetWindow?: Window & typeof globalThis;
+  locale?: ExtLocale;
   onComplete: (oracle: Extract<BugOracle, { kind: 'dom-state' }>) => void;
   onCancel?: () => void;
 }
+
+const PICKER_TEXT: Record<
+  ExtLocale,
+  {
+    banner: string;
+    escCancel: string;
+    modalTitle: string;
+    locatorPrefix: string;
+    matcherLabel: string;
+    optContains: string;
+    optEquals: string;
+    optExists: string;
+    optNotExists: string;
+    optAttr: string;
+    attrLabel: string;
+    attrPlaceholder: string;
+    valLabel: string;
+    cancel: string;
+    confirm: string;
+  }
+> = {
+  en: {
+    banner: 'ReBug Element Picker: click the buggy element on the page',
+    escCancel: 'ESC Cancel',
+    modalTitle: 'Confirm Bug Oracle Condition',
+    locatorPrefix: 'Locator: ',
+    matcherLabel: 'Matcher',
+    optContains: 'Contains buggy text (contains-text)',
+    optEquals: 'Equals buggy text (equals-text)',
+    optExists: 'Buggy element exists (exists)',
+    optNotExists: 'Expected element missing (not-exists)',
+    optAttr: 'Attribute equals buggy value (attribute-equals)',
+    attrLabel: 'Attribute Name (attributeName)',
+    attrPlaceholder: 'e.g. class / aria-invalid / data-state',
+    valLabel: 'Observed buggy value',
+    cancel: 'Cancel',
+    confirm: 'Confirm Oracle',
+  },
+  'zh-CN': {
+    banner: 'ReBug 异常标注：点击页面中显示错误的元素',
+    escCancel: 'ESC 取消',
+    modalTitle: '确认 Bug 异常状态特征 (Oracle)',
+    locatorPrefix: '定位器：',
+    matcherLabel: '匹配规则',
+    optContains: '包含错误文本 (contains-text)',
+    optEquals: '等于错误文本 (equals-text)',
+    optExists: '错误元素存在 (exists)',
+    optNotExists: '预期元素缺失 (not-exists)',
+    optAttr: '属性等于错误值 (attribute-equals)',
+    attrLabel: '属性名 (attributeName)',
+    attrPlaceholder: '例如 class / aria-invalid / data-state',
+    valLabel: '当前触发 Bug 时的异常特征值',
+    cancel: '取消',
+    confirm: '确认标注异常',
+  },
+};
 
 const PICKER_STYLES = `
   :host { all: initial; }
@@ -63,14 +121,14 @@ const PICKER_STYLES = `
 `;
 
 /**
- * Launches a Shadow-DOM isolated Element Picker on the current page so QA can
+ * Launches a Shadow-DOM isolated Element Picker on the current page so users can
  * visually select a buggy DOM region (for non-throwing logic/race bugs) and build a `dom-state` Oracle.
  */
 export function startElementPicker(options: ElementPickerOptions): () => void {
   const doc = options.targetDocument ?? document;
   const win = options.targetWindow ?? window;
+  const t = PICKER_TEXT[options.locale ?? detectSystemLocale(win)];
 
-  // Remove any previously active picker
   doc.querySelector('[data-rebug-ui="picker"]')?.remove();
 
   const host = doc.createElement('div');
@@ -83,7 +141,7 @@ export function startElementPicker(options: ElementPickerOptions): () => void {
 
   const banner = doc.createElement('div');
   banner.className = 'rb-banner';
-  banner.innerHTML = `<span>ReBug 异常标注：点击页面中显示错误的元素</span><button type="button" data-cancel>ESC 取消</button>`;
+  banner.innerHTML = `<span>${t.banner}</span><button type="button" data-cancel>${t.escCancel}</button>`;
   shadow.appendChild(banner);
 
   const highlight = doc.createElement('div');
@@ -150,29 +208,29 @@ export function startElementPicker(options: ElementPickerOptions): () => void {
     backdrop.className = 'rb-modal-backdrop';
     backdrop.innerHTML = `
       <div class="rb-modal">
-        <h3>确认 Bug 异常状态特征 (Oracle)</h3>
-        <p class="rb-sub">定位器：${locator.testId ? `data-testid="${locator.testId}"` : locator.cssSelector}</p>
+        <h3>${t.modalTitle}</h3>
+        <p class="rb-sub">${t.locatorPrefix}${locator.testId ? `data-testid="${locator.testId}"` : locator.cssSelector}</p>
         <div class="rb-field">
-          <label>匹配规则</label>
+          <label>${t.matcherLabel}</label>
           <select data-matcher>
-            <option value="contains-text" selected>包含错误文本 (contains-text)</option>
-            <option value="equals-text">等于错误文本 (equals-text)</option>
-            <option value="exists">错误元素存在 (exists)</option>
-            <option value="not-exists">预期元素缺失 (not-exists)</option>
-            <option value="attribute-equals">属性等于错误值 (attribute-equals)</option>
+            <option value="contains-text" selected>${t.optContains}</option>
+            <option value="equals-text">${t.optEquals}</option>
+            <option value="exists">${t.optExists}</option>
+            <option value="not-exists">${t.optNotExists}</option>
+            <option value="attribute-equals">${t.optAttr}</option>
           </select>
         </div>
         <div class="rb-field" data-attr-wrap style="display:none;">
-          <label>属性名 (attributeName)</label>
-          <input data-attr type="text" placeholder="例如 class / aria-invalid / data-state" />
+          <label>${t.attrLabel}</label>
+          <input data-attr type="text" placeholder="${t.attrPlaceholder}" />
         </div>
         <div class="rb-field">
-          <label>当前触发 Bug 时的异常特征值</label>
+          <label>${t.valLabel}</label>
           <input data-val type="text" />
         </div>
         <div class="rb-actions">
-          <button type="button" class="rb-btn-cancel" data-modal-cancel>取消</button>
-          <button type="button" class="rb-btn-ok" data-modal-ok>确认标注异常</button>
+          <button type="button" class="rb-btn-cancel" data-modal-cancel>${t.cancel}</button>
+          <button type="button" class="rb-btn-ok" data-modal-ok>${t.confirm}</button>
         </div>
       </div>
     `;

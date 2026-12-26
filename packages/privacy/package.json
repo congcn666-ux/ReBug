@@ -1,6 +1,6 @@
 {
   "name": "@rebug/privacy",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Local-first three-layer PII scanner and consistency-preserving pseudonymization engine for ReBug",
   "type": "module",
   "main": "./dist/index.mjs",
@@ -22,5 +22,6 @@
   },
   "dependencies": {
     "@rebug/protocol": "workspace:*"
-  }
+  },
+  "license": "SEE LICENSE IN LICENSE"
 }

@@ -3,6 +3,7 @@ import { ZoomIn, ZoomOut, X, ArrowDownUp } from 'lucide-react';
 import { Button } from '../ui/button';
 import { requestLabel } from '../Overview';
 import type { Detail } from '../../connection';
+import { useI18n } from '../../i18n';
 import './waterfall.css';
 
 type Selection = { type: 'action' | 'request' | 'diagnostic'; index: number };
@@ -46,6 +47,7 @@ function layout(d: Detail, width: number) {
 }
 
 export function Waterfall({ detail: d }: { detail: Detail }) {
+  const { t } = useI18n();
   const scroll = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(800);
   const [zoom, setZoom] = useState(1);
@@ -62,10 +64,11 @@ export function Waterfall({ detail: d }: { detail: Detail }) {
     [d, w],
   );
   const edges = d.causalGraph.responseOrderEdges.filter((e) => e.isInversion || e.required);
-  const interactive = (type: Selection['type'], index: number, label: string) => ({
+  const interactive = (type: Selection['type'], index: number, label: string, testId: string) => ({
     role: 'button',
     tabIndex: 0,
     'aria-label': label,
+    'data-testid': testId,
     className: 'mark',
     onClick: () => setSelected({ type, index }),
     onKeyDown: (e: React.KeyboardEvent) => {
@@ -80,25 +83,33 @@ export function Waterfall({ detail: d }: { detail: Detail }) {
       <div className="sectionTitle">
         <h2>
           <ArrowDownUp size={17} />
-          请求时序
+          {t.waterfall.title}
         </h2>
         <div className="tools">
           <Button
             variant="ghost"
             size="icon"
-            aria-label="缩小时间轴"
+            aria-label={t.waterfall.zoomOut}
+            data-testid="zoom-out"
             disabled={zoom <= 1}
             onClick={() => setZoom(zoom / 2)}
           >
             <ZoomOut />
           </Button>
-          <Button variant="ghost" size="sm" onClick={() => setZoom(1)} aria-label="重置缩放">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setZoom(1)}
+            aria-label={t.waterfall.resetZoom}
+            data-testid="zoom-reset"
+          >
             {zoom}×
           </Button>
           <Button
             variant="ghost"
             size="icon"
-            aria-label="放大时间轴"
+            aria-label={t.waterfall.zoomIn}
+            data-testid="zoom-in"
             disabled={zoom >= 16}
             onClick={() => setZoom(zoom * 2)}
           >
@@ -107,33 +118,41 @@ export function Waterfall({ detail: d }: { detail: Detail }) {
         </div>
       </div>
       <div ref={scroll} className="timeline">
-        <svg width={w} height={height} aria-label="操作与网络瀑布图">
+        <svg width={w} height={height} aria-label={t.waterfall.svgAria}>
           <text x="16" y="23">
-            相对时间 / ms
+            {t.waterfall.relativeTime}
           </text>
-          {ticks.map((t) => (
-            <g key={t}>
-              <text x={x(t + start)} y="23" textAnchor="middle">
-                {Number(t.toPrecision(4))}
+          {ticks.map((tick) => (
+            <g key={tick}>
+              <text x={x(tick + start)} y="23" textAnchor="middle">
+                {Number(tick.toPrecision(4))}
               </text>
               <path
-                d={`M${x(t + start)} 32V${height}`}
+                d={`M${x(tick + start)} 32V${height}`}
                 stroke="var(--line)"
                 strokeDasharray="3 4"
               />
             </g>
           ))}
           <text x="16" y="66">
-            用户操作 · {anchors.length}
+            {t.waterfall.actionsRow(anchors.length)}
           </text>
           <text x="16" y={base}>
-            诊断事件 · {d.diagnostics.length}
+            {t.waterfall.diagnosticsRow(d.diagnostics.length)}
           </text>
           <path d={`M0 ${base + 17}H${w}`} stroke="var(--line)" />
           {anchors.map((p, i) => {
             const a = d.actions[i]!;
             return (
-              <g key={a.id} {...interactive('action', i, '操作 ' + (i + 1) + ' ' + a.type)}>
+              <g
+                key={a.id}
+                {...interactive(
+                  'action',
+                  i,
+                  t.waterfall.actionAria(i + 1, a.type),
+                  `wf-action-${i}`,
+                )}
+              >
                 <title>
                   {a.type} · {a.locator?.testId ?? a.url}
                 </title>
@@ -153,7 +172,14 @@ export function Waterfall({ detail: d }: { detail: Detail }) {
                 stroke="var(--danger)"
                 strokeDasharray="5 5"
               />
-              <g {...interactive('diagnostic', i, '诊断 ' + e.message)}>
+              <g
+                {...interactive(
+                  'diagnostic',
+                  i,
+                  t.waterfall.diagnosticAria(e.message),
+                  `wf-diag-${i}`,
+                )}
+              >
                 <title>{e.message}</title>
                 <rect
                   x={x(e.perfTime) - 12}
@@ -179,14 +205,14 @@ export function Waterfall({ detail: d }: { detail: Detail }) {
                     ? 'var(--primary)'
                     : 'var(--success)';
             return (
-              <g key={n.id} {...interactive('request', i, label)}>
+              <g key={n.id} {...interactive('request', i, label, `wf-req-${i}`)}>
                 <title>{label}</title>
                 <rect x="0" y={row.y - 26} width={w} height={52} fill="transparent" />
                 <text x={16} y={row.y - 3}>
                   {label.length > 22 ? label.slice(0, 20) + '…' : label}
                 </text>
                 <text x={16} y={row.y + 15} style={{ fill: color }}>
-                  {status || '中断'} · {Math.round(n.durationMs)} ms
+                  {status || t.waterfall.aborted} · {Math.round(n.durationMs)} ms
                 </text>
                 <rect
                   x={row.x}
@@ -203,7 +229,7 @@ export function Waterfall({ detail: d }: { detail: Detail }) {
           })}
           {!rows.length && (
             <text x={16} y={base + 56}>
-              此录制没有网络请求
+              {t.waterfall.noNetwork}
             </text>
           )}
           {edges.map((e, i) => {
@@ -219,8 +245,14 @@ export function Waterfall({ detail: d }: { detail: Detail }) {
                   strokeWidth="2.5"
                   fill="none"
                 />
-                <text x={(a.end + b.end) / 2} y={mid + 4} className="edge" textAnchor="middle">
-                  {e.required ? '必要竞态' : '倒置'}
+                <text
+                  x={(a.end + b.end) / 2}
+                  y={mid + 4}
+                  className="edge"
+                  textAnchor="middle"
+                  data-testid="wf-race-edge"
+                >
+                  {e.required ? t.waterfall.requiredRace : t.waterfall.inversion}
                 </text>
               </g>
             );
@@ -228,8 +260,11 @@ export function Waterfall({ detail: d }: { detail: Detail }) {
         </svg>
       </div>
       <footer>
-        {edges.length} 条竞态关系 · {edges.filter((e) => e.required).length} 条必要约束
-        {!d.diagnostics.length ? ' · 未记录异常时间' : ''}
+        {t.waterfall.footer(
+          edges.length,
+          edges.filter((e) => e.required).length,
+          !d.diagnostics.length,
+        )}
       </footer>
       {selected && <Drawer detail={d} selected={selected} close={() => setSelected(undefined)} />}
     </section>
@@ -245,6 +280,7 @@ function Drawer({
   selected: Selection;
   close: () => void;
 }) {
+  const { t } = useI18n();
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     dialog.current?.showModal();
@@ -261,13 +297,26 @@ function Drawer({
     (e) => related.has(e.beforeRequestId) || related.has(e.afterRequestId),
   );
   return (
-    <dialog ref={dialog} className="drawer" onClose={close} aria-label="事件检查">
+    <dialog
+      ref={dialog}
+      className="drawer"
+      data-testid="event-drawer"
+      onClose={close}
+      aria-label={t.waterfall.drawerAria}
+    >
       <div className="sectionTitle">
-        <h2>{action ? '操作详情' : request ? '网络请求' : '异常详情'}</h2>
+        <h2>
+          {action
+            ? t.waterfall.actionDetails
+            : request
+              ? t.waterfall.networkRequest
+              : t.waterfall.diagnosticDetails}
+        </h2>
         <Button
           variant="ghost"
           size="icon"
-          aria-label="关闭检查"
+          aria-label={t.waterfall.closeDrawer}
+          data-testid="drawer-close"
           onClick={() => dialog.current?.close()}
         >
           <X />
@@ -275,9 +324,9 @@ function Drawer({
       </div>
       {action && (
         <>
-          <h3>定位策略</h3>
+          <h3>{t.waterfall.locatorStrategy}</h3>
           <pre>{JSON.stringify(action.locator ?? {}, null, 2)}</pre>
-          <h3>操作</h3>
+          <h3>{t.waterfall.actionHeading}</h3>
           <pre>
             {action.type} {action.value} · {action.url}
           </pre>
@@ -293,7 +342,7 @@ function Drawer({
             {'\n'}
             {request.requestBody}
           </pre>
-          <h3>响应 · {request.responseStatus}</h3>
+          <h3>{t.waterfall.responseHeading(request.responseStatus)}</h3>
           <pre>
             {JSON.stringify(request.responseHeaders ?? {}, null, 2)}
             {'\n'}
@@ -305,16 +354,19 @@ function Drawer({
         <pre>{JSON.stringify(diagnostic, null, 2)}</pre>
       ) : (
         <>
-          <h3>触发归属</h3>
-          <pre>{triggers.map((e) => e.actionId + ' → ' + e.requestId).join('\n') || '无'}</pre>
-          <h3>响应顺序</h3>
+          <h3>{t.waterfall.triggerAttribution}</h3>
+          <pre>{triggers.map((e) => e.actionId + ' → ' + e.requestId).join('\n') || t.waterfall.none}</pre>
+          <h3>{t.waterfall.responseOrder}</h3>
           <pre>
             {edges
               .map(
                 (e) =>
-                  e.beforeRequestId + ' → ' + e.afterRequestId + (e.required ? '（必要）' : ''),
+                  e.beforeRequestId +
+                  ' → ' +
+                  e.afterRequestId +
+                  (e.required ? t.waterfall.requiredSuffix : ''),
               )
-              .join('\n') || '无'}
+              .join('\n') || t.waterfall.none}
           </pre>
         </>
       )}

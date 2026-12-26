@@ -5,13 +5,110 @@ import type {
   TabStatusSummary,
   UiToBgRequest,
 } from '../shared/messages.js';
+import {
+  readExtLanguagePref,
+  resolveExtLocale,
+  saveExtLanguagePref,
+  type ExtLanguagePref,
+  type ExtLocale,
+} from '../shared/i18n.js';
 
-const WINDOW_OPTIONS = [
-  { label: '30 秒', ms: 30_000 },
-  { label: '60 秒', ms: 60_000 },
-  { label: '120 秒', ms: 120_000 },
-  { label: '300 秒', ms: 300_000 },
-];
+const STRINGS: Record<
+  ExtLocale,
+  {
+    subtitle: string;
+    recording: string;
+    paused: string;
+    pause: string;
+    resume: string;
+    bufferAria: string;
+    bufferOpt: (sec: number) => string;
+    clear: string;
+    clearedToast: string;
+    actions: string;
+    network: string;
+    errors: string;
+    checkpoints: string;
+    oracleHeading: string;
+    pickBtn: string;
+    pickToast: string;
+    exportHeading: string;
+    titlePlaceholder: string;
+    whitelistPlaceholder: string;
+    previewBtn: string;
+    exportBtn: string;
+    previewToast: (n: number) => string;
+    exportToast: (name: string, kb: string) => string;
+    redactedCount: (n: number) => string;
+    inversionsCount: (n: number) => string;
+    recentFeed: string;
+    langAria: string;
+    langAuto: string;
+  }
+> = {
+  en: {
+    subtitle: 'Ring Buffer Recorder',
+    recording: 'Recording',
+    paused: 'Paused',
+    pause: 'Pause',
+    resume: 'Resume',
+    bufferAria: 'Ring buffer window duration',
+    bufferOpt: (sec) => `Window ${sec}s`,
+    clear: 'Clear',
+    clearedToast: 'Buffer cleared',
+    actions: 'Actions',
+    network: 'Network',
+    errors: 'Errors',
+    checkpoints: 'Checkpoints',
+    oracleHeading: 'Bug Oracle (non-throwing bugs)',
+    pickBtn: 'Pick Buggy Element (Element Picker)',
+    pickToast: 'Click the buggy element on the page',
+    exportHeading: 'Local Redaction & Export',
+    titlePlaceholder: 'Optional: bug title (e.g. search-race)',
+    whitelistPlaceholder: 'Optional: whitelist keys (comma-separated, e.g. sku, orderId)',
+    previewBtn: 'Preview Redaction',
+    exportBtn: 'Export .rebug',
+    previewToast: (n) => `Local redaction scan complete: ${n} items replaced`,
+    exportToast: (name, kb) => `Exported ${name} (${kb} KB)`,
+    redactedCount: (n) => `${n} items redacted locally`,
+    inversionsCount: (n) => `${n} race inversion(s) detected`,
+    recentFeed: 'Recent Event Stream',
+    langAria: 'Language',
+    langAuto: 'Auto',
+  },
+  'zh-CN': {
+    subtitle: '现场环形录制器',
+    recording: '录制中',
+    paused: '已暂停',
+    pause: '暂停录制',
+    resume: '恢复录制',
+    bufferAria: '环形缓冲窗口时长',
+    bufferOpt: (sec) => `缓冲 ${sec} 秒`,
+    clear: '清空',
+    clearedToast: '缓冲已清空',
+    actions: '交互',
+    network: '网络',
+    errors: '异常',
+    checkpoints: '检查点',
+    oracleHeading: 'Bug 异常标注（无报错场景）',
+    pickBtn: '点选页面异常元素 (Element Picker)',
+    pickToast: '请在页面中点击出现异常的区域',
+    exportHeading: '本地脱敏审计与导出',
+    titlePlaceholder: '可选：Bug 标题（如 search-race）',
+    whitelistPlaceholder: '可选：脱敏白名单键名（逗号分隔，如 sku, orderId）',
+    previewBtn: '预览脱敏结果',
+    exportBtn: '导出 .rebug 包',
+    previewToast: (n) => `本地脱敏扫描完成：共替换 ${n} 处敏感信息`,
+    exportToast: (name, kb) => `已导出 ${name} (${kb} KB)`,
+    redactedCount: (n) => `已本地脱敏 ${n} 处`,
+    inversionsCount: (n) => `检测到 ${n} 处竞态倒置`,
+    recentFeed: '最近事件流',
+    langAria: '语言设置',
+    langAuto: '自动',
+  },
+};
+
+const WINDOW_SECONDS = [30, 60, 120, 300];
 
 function downloadBase64File(base64: string, filename: string): void {
   const binary = atob(base64);
@@ -38,6 +135,9 @@ async function sendRpc<T>(req: UiToBgRequest): Promise<T> {
 }
 
 export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
+  const [langPref, setLangPref] = useState<ExtLanguagePref>(() => readExtLanguagePref());
+  const locale = resolveExtLocale(langPref);
+  const t = STRINGS[locale];
   const [tabId, setTabId] = useState<number | null>(null);
   const [status, setStatus] = useState<TabStatusSummary | null>(null);
   const [title, setTitle] = useState('');
@@ -93,7 +193,7 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
     const next = await sendRpc<TabStatusSummary>({ type: 'clear-buffer', tabId });
     setStatus(next);
     setPreview(null);
-    setToast('缓冲已清空');
+    setToast(t.clearedToast);
   };
 
   const launchPicker = async () => {
@@ -102,7 +202,7 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
     if (mode === 'popup') {
       window.close();
     } else {
-      setToast('请在页面中点击出现异常的区域');
+      setToast(t.pickToast);
     }
   };
 
@@ -116,7 +216,7 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
         privacy: parsePrivacyOptions(),
       });
       setPreview(res);
-      setToast(`本地脱敏扫描完成：共替换 ${res.report.totalReplacements} 处敏感信息`);
+      setToast(t.previewToast(res.report.totalReplacements));
     } finally {
       setBusy(false);
     }
@@ -133,7 +233,7 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
         privacy: parsePrivacyOptions(),
       });
       downloadBase64File(res.base64, res.filename);
-      setToast(`已导出 ${res.filename} (${(res.byteLength / 1024).toFixed(1)} KB)`);
+      setToast(t.exportToast(res.filename, (res.byteLength / 1024).toFixed(1)));
     } finally {
       setBusy(false);
     }
@@ -146,25 +246,41 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
 
   return (
     <div className={containerClass}>
-      <header className="flex items-center justify-between border-b border-slate-800 pb-3">
-        <div className="flex items-center gap-2">
+      <header className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <div className="flex items-center gap-2 min-w-0">
           <span className="rounded bg-sky-600 px-2 py-0.5 text-xs font-bold text-white">ReBug</span>
-          <span className="text-sm font-semibold text-white">现场环形录制器</span>
+          <span className="truncate text-sm font-semibold text-white">{t.subtitle}</span>
         </div>
-        <span
-          className={`flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium ${
-            status?.recording
-              ? 'bg-emerald-950 text-emerald-300 ring-1 ring-emerald-700/60'
-              : 'bg-slate-800 text-slate-400'
-          }`}
-        >
+        <div className="flex items-center gap-1.5 shrink-0">
+          <select
+            aria-label={t.langAria}
+            value={langPref}
+            onChange={(e) => {
+              const next = e.target.value as ExtLanguagePref;
+              setLangPref(next);
+              saveExtLanguagePref(next);
+            }}
+            className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[11px] text-slate-200"
+          >
+            <option value="system">{t.langAuto}</option>
+            <option value="en">EN</option>
+            <option value="zh-CN">中文</option>
+          </select>
           <span
-            className={`h-1.5 w-1.5 rounded-full ${
-              status?.recording ? 'bg-emerald-400' : 'bg-slate-500'
+            className={`flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${
+              status?.recording
+                ? 'bg-emerald-950 text-emerald-300 ring-1 ring-emerald-700/60'
+                : 'bg-slate-800 text-slate-400'
             }`}
-          />
-          {status?.recording ? '录制中' : '已暂停'}
-        </span>
+          >
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${
+                status?.recording ? 'bg-emerald-400' : 'bg-slate-500'
+              }`}
+            />
+            {status?.recording ? t.recording : t.paused}
+          </span>
+        </div>
       </header>
 
       {/* Controls */}
@@ -174,17 +290,17 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
           onClick={toggleRecording}
           className="flex-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-700"
         >
-          {status?.recording ? '暂停录制' : '恢复录制'}
+          {status?.recording ? t.pause : t.resume}
         </button>
         <select
-          aria-label="环形缓冲窗口时长"
+          aria-label={t.bufferAria}
           value={status?.windowMs ?? 60_000}
           onChange={(e) => void changeWindowMs(Number(e.target.value))}
           className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200"
         >
-          {WINDOW_OPTIONS.map((opt) => (
-            <option key={opt.ms} value={opt.ms}>
-              缓冲 {opt.label}
+          {WINDOW_SECONDS.map((sec) => (
+            <option key={sec} value={sec * 1000}>
+              {t.bufferOpt(sec)}
             </option>
           ))}
         </select>
@@ -193,7 +309,7 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
           onClick={clearBuffer}
           className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
         >
-          清空
+          {t.clear}
         </button>
       </div>
 
@@ -201,32 +317,32 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
       <div className="grid grid-cols-4 gap-2 text-center">
         <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2">
           <div className="text-base font-bold font-mono text-white">{status?.actionCount ?? 0}</div>
-          <div className="text-[11px] text-slate-400">交互</div>
+          <div className="text-[11px] text-slate-400">{t.actions}</div>
         </div>
         <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2">
           <div className="text-base font-bold font-mono text-sky-400">
             {status?.networkCount ?? 0}
           </div>
-          <div className="text-[11px] text-slate-400">网络</div>
+          <div className="text-[11px] text-slate-400">{t.network}</div>
         </div>
         <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2">
           <div className="text-base font-bold font-mono text-rose-400">
             {status?.errorCount ?? 0}
           </div>
-          <div className="text-[11px] text-slate-400">异常</div>
+          <div className="text-[11px] text-slate-400">{t.errors}</div>
         </div>
         <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2">
           <div className="text-base font-bold font-mono text-slate-300">
             {status?.epochCount ?? 0}
           </div>
-          <div className="text-[11px] text-slate-400">检查点</div>
+          <div className="text-[11px] text-slate-400">{t.checkpoints}</div>
         </div>
       </div>
 
       {/* Bug Oracle Picker */}
       <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3 space-y-2">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-slate-300">Bug 异常标注（无报错场景）</span>
+          <span className="text-xs font-medium text-slate-300">{t.oracleHeading}</span>
           {status?.oracle && (
             <span className="rounded bg-amber-950 px-2 py-0.5 text-[10px] font-mono text-amber-300">
               {status.oracle.kind}
@@ -238,25 +354,25 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
           onClick={launchPicker}
           className="w-full rounded-lg border border-sky-600/60 bg-sky-950/50 px-3 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-900/50"
         >
-          点选页面异常元素 (Element Picker)
+          {t.pickBtn}
         </button>
       </div>
 
       {/* Export & Local Privacy Audit */}
       <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3 space-y-2.5">
-        <div className="text-xs font-medium text-slate-300">本地脱敏审计与导出</div>
+        <div className="text-xs font-medium text-slate-300">{t.exportHeading}</div>
         <input
           type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="可选：Bug 标题（如 search-race）"
+          placeholder={t.titlePlaceholder}
           className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder-slate-500"
         />
         <input
           type="text"
           value={whitelistText}
           onChange={(e) => setWhitelistText(e.target.value)}
-          placeholder="可选：脱敏白名单键名（逗号分隔，如 sku, orderId）"
+          placeholder={t.whitelistPlaceholder}
           className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder-slate-500"
         />
         <div className="flex gap-2">
@@ -266,7 +382,7 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
             onClick={runPreview}
             className="flex-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
           >
-            预览脱敏结果
+            {t.previewBtn}
           </button>
           <button
             type="button"
@@ -274,7 +390,7 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
             onClick={runExport}
             className="flex-1 rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
           >
-            导出 .rebug 包
+            {t.exportBtn}
           </button>
         </div>
 
@@ -282,11 +398,11 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
           <div className="mt-2 rounded-md border border-slate-800 bg-slate-950 p-2.5 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
               <span className="text-emerald-400">
-                已本地脱敏 {preview.report.totalReplacements} 处
+                {t.redactedCount(preview.report.totalReplacements)}
               </span>
               {preview.inversionCount > 0 && (
                 <span className="rounded bg-rose-950 px-1.5 py-0.5 text-rose-300">
-                  检测到 {preview.inversionCount} 处竞态倒置
+                  {t.inversionsCount(preview.inversionCount)}
                 </span>
               )}
             </div>
@@ -318,7 +434,7 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
       {/* Live Feed for SidePanel */}
       {mode === 'sidepanel' && status && (
         <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3 space-y-2">
-          <div className="text-xs font-medium text-slate-300">最近事件流</div>
+          <div className="text-xs font-medium text-slate-300">{t.recentFeed}</div>
           <ul className="max-h-56 space-y-1 overflow-y-auto text-[11px] font-mono text-slate-400">
             {status.recentDiagnostics.map((d) => (
               <li key={d.id} className="text-rose-300">

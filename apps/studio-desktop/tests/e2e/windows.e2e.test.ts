@@ -204,7 +204,6 @@ public class Desktop {
           );
           await page.getByRole('heading', { name: 'BB-03 Deep Form TypeError' }).waitFor();
           expect((await readdir(env.WEBVIEW2_USER_DATA_FOLDER)).length).toBeGreaterThan(0);
-          const press = (name: string) => page!.getByRole('button', { name, exact: true }).click();
           const child = Number(
             await ps(
               '(Get-CimInstance Win32_Process -Filter "ParentProcessId=' +
@@ -213,8 +212,8 @@ public class Desktop {
             ),
           );
           expect(child).toBeGreaterThan(0);
-          await press(crash ? '约简' : '重放');
-          await press(crash ? '开始约简' : '开始重放');
+          await page.getByTestId(crash ? 'action-minimize' : 'action-replay').click();
+          await page.getByTestId('run-start').click();
           const pids = [child];
           if (crash) {
             await page.locator('.curve svg circle').first().waitFor();
@@ -226,17 +225,17 @@ public class Desktop {
             app.kill();
           } else {
             await page.locator('[data-result=REPRODUCED]').waitFor();
-            await press('约简');
-            await press('开始约简');
-            await page.getByRole('button', { name: '加入工作区' }).waitFor({ timeout: 45000 });
+            await page.getByTestId('action-minimize').click();
+            await page.getByTestId('run-start').click();
+            await page.getByTestId('promote-minimized').waitFor({ timeout: 45000 });
             expect(await page.locator('li[data-cut=true]').count()).toBe(9);
-            await press('加入工作区');
-            await page.getByText('BB-03 Deep Form TypeError · 已约简').waitFor();
-            await press('生成代码');
+            await page.getByTestId('promote-minimized').click();
+            await page.getByText('BB-03 Deep Form TypeError · Minimized').waitFor();
+            await page.getByTestId('action-codegen').click();
             const preview = page.locator('.codePanel pre');
             await preview.locator('.keyword').first().waitFor();
             const output = join(dir, phase + '-export.spec.ts');
-            await press('保存测试');
+            await page.getByTestId('code-save').click();
             const dialog = await run(
               'powershell.exe',
               [
@@ -250,7 +249,7 @@ public class Desktop {
               { windowsHide: true, timeout: 15000 },
             );
             console.log(dialog.stdout.trim());
-            await page.getByText('已保存', { exact: true }).waitFor();
+            await page.locator('[data-testid="code-status"][data-status="saved"]').waitFor();
             console.log(
               'Saved test files:',
               (await readdir(dir)).filter((f) => f.startsWith(phase + '-export.')),

@@ -53,3 +53,18 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
+
+# AI / Agent instructions & internal dev tracking
+AGENTS.md
+CLAUDE.md
+HANDOFF.md
+docs/TASKS.md
+docs/README.md
+docs/01-*.md
+docs/02-*.md
+docs/03-*.md
+docs/04-*.md
+.agents/
+.claude/
+.cursor/
+.codex/

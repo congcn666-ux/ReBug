@@ -1,31 +1,24 @@
 # Changelog
 
+## v1.1.0 (2026-12-26)
+
+### Internationalization & Settings
+
+- Added full English and Simplified Chinese (`简体中文`) localization across ReBug Studio (Web & Desktop), the Browser Extension (Popup, SidePanel, Element Picker), and the embeddable SDK.
+- Added automatic system language detection (Chinese locales default to `简体中文`; all other locales default to `English`).
+- Added a **Settings** dialog in ReBug Studio allowing instant switching between **Follow System**, **English**, and **简体中文**, as well as theme preferences and local engine info.
+- Localized desktop host error messages and updated E2E suites to verify both locales automatically.
+
+### Documentation & Licensing
+
+- Relicense project under **MIT + NO CLAUDE License (MITNC-1.0)** (`LicenseRef-MITNC-1.0`).
+- Refreshed bilingual English and Chinese READMEs with matching English and Chinese Studio screenshots, deployment guides, and repository metadata.
+- Added GitHub issue and pull request templates and excluded internal development artifacts via `.gitignore`.
+
 ## v1.0.0 (2026-12-26)
 
-### Studio and local services
+### Initial Release
 
-- Added an atomic file workspace, a loopback HTTP and WebSocket service, and a single-use web launch link.
-- Added timeline inspection, replay controls, fix comparisons, minimization progress, redaction review and Playwright export.
-- Added a Tauri v2 Windows build with file associations, native dialogs, single-instance opening and process cleanup. The CLI can launch Studio or serve the web interface.
-- Start the local engine alongside the WebView and load replay and formatting modules on demand. Startup errors distinguish missing files and invalid connection details without displaying credentials.
-
-### Reliability and distribution
-
-- Handled late live response failures during cancellation. A failed request can no longer leave an unobserved rejected fetch behind a released gate.
-- Kept generated double-submit tests progressing when a fix disables the button until the first response finishes.
-- Added six-scenario replay measurements, independent regression-test checks, capture overhead samples and packaging workflows. See the [benchmark procedure](scripts/benchmark/README.md).
-- Added non-publishing packaging checks for Windows, macOS, Linux, extensions and npm packages.
-
-## v0.3.0-track3
-
-- Added checkpoint pruning, action minimization and response order analysis.
-- Added standalone Playwright generation, repeated fix verification, project plugins and the corresponding CLI commands.
-
-## v0.2.0-track2
-
-- Added browser state restoration, semantic actions, request matching, response barriers and three-state replay results.
-- Added CLI initialization, inspection and replay.
-
-## Earlier development
-
-- Established the recording format, local redaction, browser capture hooks, extension, embeddable SDK and six BugBench scenarios.
+- **Capture & Privacy**: `.rebug` archive format, causal dependency graph builder, local L1/L2/L3 redaction with session-consistent pseudonymization, non-invasive `fetch`/`XHR`/navigation hooks, WXT Chrome/Edge & Firefox extension with Shadow DOM Element Picker, and zero-dependency embeddable SDK.
+- **Replay, Minimization & Codegen**: Action normalizer preserving request boundaries, FIFO request matcher, Action-Network Barrier coordinator (Mock & Live-Proxy modes), three-state Bug Oracle (`REPRODUCED` / `NOT_REPRODUCED` / `INVALID`), three-stage dependency-aware `ddmin` minimizer, standalone Playwright `.spec.ts` generator, multi-run `FixVerifier`, plugin loader, and `rebug` CLI.
+- **Studio & Desktop**: Atomic filesystem workspace, loopback Hono + WebSocket service, interactive SVG race waterfall, live replay console, fix verification comparison view, convergence workbench, privacy audit report, and Tauri v2 desktop builds for Windows, macOS Universal, and Linux.

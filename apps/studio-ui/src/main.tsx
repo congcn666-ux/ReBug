@@ -1,17 +1,19 @@
 import { createRoot } from 'react-dom/client';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FilePlus2, Search, Sun, Moon, RefreshCw, PanelLeft } from 'lucide-react';
+import { FilePlus2, Search, Sun, Moon, RefreshCw, PanelLeft, Settings } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { connect, type Client, type Detail } from './connection';
 import type { WorkspaceBundleEntry } from '@rebug/protocol';
 import './style.css';
 import { Inspector } from './components/Inspector';
+import { SettingsModal } from './components/SettingsModal';
 import { chooseRecording, watchRecordings } from './desktop';
-
-const labels = { fixed: '已修复', 'still-failing': '仍失败', unverified: '待验证' };
+import { I18nProvider, getMessages, useI18n } from './i18n';
 
 function Workspace({ client }: { client: Client }) {
+  const { t } = useI18n();
   const [light, setLight] = useState(localStorage.getItem('theme') === 'light');
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [items, setItems] = useState<WorkspaceBundleEntry[]>([]);
   const [active, setActive] = useState(client.initialBundleId);
   const [detail, setDetail] = useState<Detail>();
@@ -102,7 +104,13 @@ function Workspace({ client }: { client: Client }) {
         }}
       />
       <header>
-        <Button size="icon" variant="ghost" aria-label="切换工作区" onClick={() => setOpen(!open)}>
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label={t.header.toggleWorkspace}
+          data-testid="toggle-workspace"
+          onClick={() => setOpen(!open)}
+        >
           <PanelLeft />
         </Button>
         <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true">
@@ -119,12 +127,13 @@ function Workspace({ client }: { client: Client }) {
         </strong>
         <span className="engine">
           <i />
-          本地引擎 · {client.port}
+          {t.header.localEngine} · {client.port}
         </span>
         <Button
           variant="ghost"
           size="icon"
-          aria-label="切换主题"
+          aria-label={t.header.toggleTheme}
+          data-testid="toggle-theme"
           onClick={() => {
             localStorage.setItem('theme', light ? 'dark' : 'light');
             setLight(!light);
@@ -132,17 +141,27 @@ function Workspace({ client }: { client: Client }) {
         >
           {light ? <Moon /> : <Sun />}
         </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={t.header.openSettings}
+          data-testid="open-settings"
+          onClick={() => setSettingsOpen(true)}
+        >
+          <Settings />
+        </Button>
       </header>
       {open && (
         <aside>
           <div className="flex items-center justify-between">
             <h2>
-              工作区 <span>{items.length}</span>
+              {t.sidebar.workspace} <span>{items.length}</span>
             </h2>
             <Button
               size="icon"
               variant="ghost"
-              aria-label="刷新工作区"
+              aria-label={t.sidebar.refreshWorkspace}
+              data-testid="refresh-workspace"
               onClick={() => void refresh().catch(fail)}
             >
               <RefreshCw />
@@ -151,7 +170,8 @@ function Workspace({ client }: { client: Client }) {
           <label className="search">
             <Search size={15} />
             <input
-              placeholder="搜索名称或站点"
+              data-testid="workspace-search"
+              placeholder={t.sidebar.searchPlaceholder}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
@@ -172,17 +192,21 @@ function Workspace({ client }: { client: Client }) {
                 <small>{item.siteOrigin}</small>
                 <div className="flex items-center justify-between">
                   <span data-state={item.lastVerifyStatus}>
-                    {labels[item.lastVerifyStatus ?? 'unverified']}
+                    {t.verifyLabels[item.lastVerifyStatus ?? 'unverified']}
                   </span>
-                  <time>{new Date(item.addedAt).toLocaleDateString('zh-CN')}</time>
+                  <time>{new Date(item.addedAt).toLocaleDateString(t.localeTag)}</time>
                 </div>
               </button>
             ))}
-            {!filtered.length && <p>{query ? '未找到匹配的复现包' : '导入的复现包会显示在这里'}</p>}
+            {!filtered.length && (
+              <p data-testid="workspace-empty">
+                {query ? t.sidebar.noMatches : t.sidebar.emptyHint}
+              </p>
+            )}
           </div>
-          <button className="drop" onClick={choose}>
+          <button className="drop" data-testid="import-bundle" onClick={choose}>
             <FilePlus2 size={17} />
-            导入或拖入 .rebug
+            {t.sidebar.importDrop}
           </button>
         </aside>
       )}
@@ -191,7 +215,7 @@ function Workspace({ client }: { client: Client }) {
           <div role="alert">
             {error}
             <Button variant="ghost" size="sm" onClick={() => setError('')}>
-              关闭
+              {t.empty.close}
             </Button>
           </div>
         )}
@@ -226,29 +250,43 @@ function Workspace({ client }: { client: Client }) {
               <circle cx="181" cy="80" r="6" fill="var(--warn)" />
               <circle cx="236" cy="32" r="6" fill="var(--primary)" />
             </svg>
-            <h1>{active ? '正在加载复现包' : '打开复现包'}</h1>
-            <p>拖入 .rebug 文件，查看操作、请求和异常的发生顺序。</p>
-            <Button onClick={choose}>
+            <h1>{active ? t.empty.loading : t.empty.open}</h1>
+            <p>{t.empty.hint}</p>
+            <Button data-testid="choose-file" onClick={choose}>
               <FilePlus2 />
-              选择文件
+              {t.empty.chooseFile}
             </Button>
           </div>
         )}
       </main>
-      {drag && <div className="overlay">松开以导入复现包</div>}
+      {drag && <div className="overlay">{t.empty.dropOverlay}</div>}
+      <SettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        light={light}
+        setLight={setLight}
+        port={client.port}
+      />
     </div>
   );
 }
 
 const root = createRoot(document.getElementById('root')!);
 connect()
-  .then((client) => root.render(<Workspace client={client} />))
-  .catch((error) =>
+  .then((client) =>
+    root.render(
+      <I18nProvider>
+        <Workspace client={client} />
+      </I18nProvider>,
+    ),
+  )
+  .catch((error) => {
+    const t = getMessages();
     root.render(
       <div className="empty" role="alert">
-        <h1>工作台暂时无法启动</h1>
+        <h1>{t.empty.startupFailed}</h1>
         <p>{error instanceof Error ? error.message : String(error)}</p>
-        <Button onClick={() => location.reload()}>重新连接</Button>
+        <Button onClick={() => location.reload()}>{t.empty.reconnect}</Button>
       </div>,
-    ),
-  );
+    );
+  });

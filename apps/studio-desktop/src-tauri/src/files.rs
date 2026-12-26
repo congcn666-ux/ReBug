@@ -48,7 +48,7 @@ pub async fn pick_bundle(app: AppHandle) {
 pub async fn take_recording(
     files: State<'_, Pending>,
 ) -> Result<tauri::ipc::Response, &'static str> {
-    const ERROR: &str = "无法读取复现包。请检查文件权限和大小（上限 64 MiB）。";
+    const ERROR: &str = "Unable to read recording. Check file permissions and size (max 64 MiB).";
     let path = files
         .0
         .lock()
@@ -87,13 +87,13 @@ pub async fn save_spec(
     else {
         return Ok(false);
     };
-    let path = file.into_path().map_err(|_| "请选择本地路径。")?;
+    let path = file.into_path().map_err(|_| "Please choose a local file path.")?;
     if path
         .extension()
         .is_none_or(|e| !e.eq_ignore_ascii_case("ts"))
     {
-        return Err("请保存为 .ts 文件。");
+        return Err("Please save as a .ts file.");
     }
-    std::fs::write(path, code).map_err(|_| "写入失败，请确认目录可写。")?;
+    std::fs::write(path, code).map_err(|_| "Write failed. Check directory permissions.")?;
     Ok(true)
 }

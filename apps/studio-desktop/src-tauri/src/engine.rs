@@ -79,7 +79,7 @@ impl Drop for Engine {
     }
 }
 
-const FAILED: &str = "本地引擎启动失败。请检查 Node.js 版本（建议 22 或更高）并重新打开 Studio。";
+const FAILED: &str = "Failed to start local engine. Check Node.js (v22+) and reopen Studio.";
 
 #[derive(Clone)]
 pub struct PendingConnection(Arc<(Mutex<Option<Result<Connection, &'static str>>>, Condvar)>);
@@ -106,11 +106,11 @@ impl Engine {
 
     pub fn start(dir: PathBuf) -> Result<(Self, PendingConnection), &'static str> {
         let node = node_path().ok_or(
-            "没有找到 Node.js。请安装 Node.js 22 LTS 或更新版本，加入 PATH 后重启 Studio。",
+            "Node.js not found. Install Node.js 22 LTS or newer, add it to PATH, and reopen Studio.",
         )?;
         let entry = dir.join("main.mjs");
         if !entry.is_file() {
-            return Err("引擎资源缺失，请重新安装 ReBug Studio。");
+            return Err("Engine files are missing. Please reinstall ReBug Studio.");
         }
         let mut cmd = Command::new(node);
         cmd.current_dir(dir)
@@ -126,15 +126,15 @@ impl Engine {
         #[cfg(unix)]
         std::os::unix::process::CommandExt::process_group(&mut cmd, 0);
         let mut child = cmd.spawn().map_err(|err| match err.kind() {
-            std::io::ErrorKind::PermissionDenied => "无法启动 Node.js，请检查程序执行权限。",
-            std::io::ErrorKind::NotFound => "找不到 Node.js 或引擎工作目录。",
-            _ => "无法创建 Node.js 进程，请检查 Node.js 安装与系统环境。",
+            std::io::ErrorKind::PermissionDenied => "Unable to start Node.js. Check executable permissions.",
+            std::io::ErrorKind::NotFound => "Node.js or engine directory not found.",
+            _ => "Unable to spawn Node.js process. Check your Node.js installation.",
         })?;
         #[cfg(windows)]
         let job = guard(&child).map_err(|_| {
             let _ = child.kill();
             let _ = child.wait();
-            "无法启用进程清理保护，已停止本地引擎。"
+            "Unable to enable process cleanup guard; local engine stopped."
         })?;
         let mut host = Self {
             child,
@@ -157,7 +157,7 @@ impl Engine {
             .as_mut()
             .ok_or(FAILED)?
             .write_all(b"start\n")
-            .map_err(|_| "无法发送启动指令，Node.js 通道已关闭。")?;
+            .map_err(|_| "Unable to send startup signal; Node.js stdin closed.")?;
         let shared = Arc::new((Mutex::new(None), Condvar::new()));
         let pending = PendingConnection(Arc::clone(&shared));
         thread::spawn(move || {
@@ -166,9 +166,9 @@ impl Engine {
                 .next()
                 .ok_or_else(|| {
                     rx.recv_timeout(Duration::from_secs(1))
-                        .unwrap_or("本地引擎在返回连接信息前退出。请检查 Node.js 版本与引擎文件。")
+                        .unwrap_or("Local engine exited before returning connection details. Check Node.js and engine files.")
                 })
-                .and_then(|line| line.map_err(|_| "无法读取本地引擎的启动响应。"))
+                .and_then(|line| line.map_err(|_| "Unable to read local engine startup response."))
                 .and_then(|line| parse_connection(&line));
             if let Ok(mut slot) = shared.0.lock() {
                 *slot = Some(parsed);
@@ -189,27 +189,27 @@ impl Engine {
 
 fn startup_error(line: &str) -> Option<&'static str> {
     [
-        ("ERR_MODULE_NOT_FOUND", "缺少引擎模块，请重新安装 Studio。"),
-        ("MODULE_NOT_FOUND", "找不到引擎入口，请重新安装 Studio。"),
+        ("ERR_MODULE_NOT_FOUND", "Missing engine module. Please reinstall ReBug Studio."),
+        ("MODULE_NOT_FOUND", "Engine entrypoint not found. Please reinstall ReBug Studio."),
         (
             "ERR_UNSUPPORTED_ESM_URL_SCHEME",
-            "Node.js 无法加载引擎路径。",
+            "Node.js cannot load the engine path.",
         ),
-        ("EADDRINUSE", "本地引擎端口已占用。"),
-        ("EACCES", "本地引擎访问被拒绝，请检查目录和本机端口权限。"),
-        ("EPERM", "系统阻止了引擎操作，请检查工作区权限。"),
-        ("ENOENT", "找不到引擎所需的文件或目录。"),
-        ("SyntaxError", "Node.js 无法解析引擎，请检查版本。"),
+        ("EADDRINUSE", "Local engine port is already in use."),
+        ("EACCES", "Local engine access denied. Check directory and port permissions."),
+        ("EPERM", "Operating system blocked engine startup. Check workspace permissions."),
+        ("ENOENT", "Required engine file or directory was not found."),
+        ("SyntaxError", "Node.js could not parse the engine. Check your Node.js version."),
         (
             "TypeError",
-            "引擎初始化时发生类型错误，请检查 Node.js 版本。",
+            "Engine initialization failed with a type error. Check your Node.js version.",
         ),
         (
             "ReferenceError",
-            "引擎初始化时发生引用错误，请检查 Node.js 版本。",
+            "Engine initialization failed with a reference error. Check your Node.js version.",
         ),
-        ("ERR_INVALID", "引擎启动参数或路径无效。"),
-        ("Unhandled", "引擎初始化时出现未处理的错误。"),
+        ("ERR_INVALID", "Invalid engine startup argument or path."),
+        ("Unhandled", "Unhandled error during engine initialization."),
     ]
     .into_iter()
     .find_map(|(code, msg)| line.contains(code).then_some(msg))
@@ -218,9 +218,9 @@ fn startup_error(line: &str) -> Option<&'static str> {
 fn parse_connection(line: &str) -> Result<Connection, &'static str> {
     // Never expose the raw response or decoder error. Both can contain credentials.
     let c = serde_json::from_str::<Connection>(line)
-        .map_err(|_| "本地引擎的启动响应格式错误，请检查版本是否一致。")?;
+        .map_err(|_| "Malformed local engine startup response. Verify version consistency.")?;
     if c.port == 0 || c.token.len() != 64 || !c.token.bytes().all(|b| b.is_ascii_hexdigit()) {
-        return Err("本地引擎返回的连接信息无效，已拒绝连接。");
+        return Err("Rejected invalid connection payload from local engine.");
     }
     Ok(c)
 }

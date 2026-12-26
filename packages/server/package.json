@@ -1,6 +1,6 @@
 {
   "name": "@rebug/server",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "main": "./dist/index.mjs",
   "types": "./dist/index.d.mts",
@@ -32,5 +32,6 @@
     "@rebug/privacy": "workspace:*",
     "@types/ws": "^8.18.2",
     "ws": "^8.23.4"
-  }
+  },
+  "license": "SEE LICENSE IN LICENSE"
 }

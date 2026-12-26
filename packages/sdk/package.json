@@ -1,6 +1,6 @@
 {
   "name": "@rebug/sdk",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Zero-dependency embeddable web SDK for ReBug bug capture, local privacy masking, and .rebug export",
   "type": "module",
   "main": "./dist/index.js",
@@ -27,5 +27,6 @@
     "@rebug/protocol": "workspace:*",
     "@types/jsdom": "^21.1.7",
     "jsdom": "^26.1.0"
-  }
+  },
+  "license": "SEE LICENSE IN LICENSE"
 }

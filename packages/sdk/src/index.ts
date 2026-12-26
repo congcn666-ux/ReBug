@@ -5,7 +5,7 @@ import {
 } from '@rebug/capture-core';
 import type { PrivacySanitizerOptions } from '@rebug/privacy';
 import type { BugOracle, PrivacyReport } from '@rebug/protocol';
-import { mountFloatingWidget } from './widget.js';
+import { mountFloatingWidget, type SdkLocale } from './widget.js';
 
 export interface ReBugSdkConfig {
   /** Sliding buffer window in ms. Default: 60_000 */
@@ -22,6 +22,8 @@ export interface ReBugSdkConfig {
   showWidget?: boolean;
   widgetPosition?: 'bottom-right' | 'bottom-left';
   widgetLabel?: string;
+  /** Widget UI language: 'auto' (follow browser), 'en', or 'zh-CN'. Default: 'auto' */
+  locale?: SdkLocale;
   /** Custom export handler (overrides automatic browser file download) */
   onExport?: (blob: Blob, summary: { filename: string; report: PrivacyReport }) => void | Promise<void>;
   /** Advanced testing overrides */
@@ -57,7 +59,7 @@ export function initReBug(config: ReBugSdkConfig = {}): ReBugSdkHandle {
 
   const sessionOptions: CaptureSessionOptions = {
     capturedBy: 'sdk',
-    toolVersion: '1.0.0',
+    toolVersion: '1.1.0',
     buffer: {
       ...(config.windowMs !== undefined ? { windowMs: config.windowMs } : {}),
       ...(config.maxEvents !== undefined ? { maxEvents: config.maxEvents } : {}),
@@ -82,6 +84,7 @@ export function initReBug(config: ReBugSdkConfig = {}): ReBugSdkHandle {
       session,
       position: config.widgetPosition,
       buttonLabel: config.widgetLabel,
+      locale: config.locale,
       privacy: config.privacy,
       onExport: config.onExport,
       targetDocument: targetDoc,
@@ -127,4 +130,4 @@ export function getActiveSession(): CaptureSession | null {
   return activeHandle?.session ?? null;
 }
 
-export type { ExportArchiveResult, BugOracle, PrivacyReport, PrivacySanitizerOptions };
+export type { ExportArchiveResult, BugOracle, PrivacyReport, PrivacySanitizerOptions, SdkLocale };

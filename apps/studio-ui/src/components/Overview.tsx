@@ -7,6 +7,7 @@ import {
   Target,
 } from 'lucide-react';
 import type { Detail } from '../connection';
+import { useI18n, type Messages } from '../i18n';
 
 export function requestLabel(raw: string, base: string) {
   try {
@@ -17,33 +18,37 @@ export function requestLabel(raw: string, base: string) {
   }
 }
 
-export function oracleText(oracle: Detail['oracle']) {
+export function oracleText(oracle: Detail['oracle'], t: Messages, isZh: boolean) {
   switch (oracle.kind) {
     case 'dom-state': {
       const target = oracle.locator.testId ?? oracle.locator.cssSelector;
       const verb = {
-        'contains-text': '包含文字',
-        'equals-text': '文字等于',
-        'attribute-equals': '属性 ' + (oracle.attributeName ?? '') + ' 等于',
-        exists: '存在',
-        'not-exists': '不存在',
+        'contains-text': t.overview.oracle.containsText,
+        'equals-text': t.overview.oracle.equalsText,
+        'attribute-equals': t.overview.oracle.attributeEquals(oracle.attributeName ?? ''),
+        exists: t.overview.oracle.exists,
+        'not-exists': t.overview.oracle.notExists,
       }[oracle.matcher];
-      return (
-        target + ' ' + verb + (oracle.expectedBadValue ? '「' + oracle.expectedBadValue + '」' : '')
-      );
+      const quoted = oracle.expectedBadValue
+        ? isZh
+          ? `「${oracle.expectedBadValue}」`
+          : ` "${oracle.expectedBadValue}"`
+        : '';
+      return target + ' ' + verb + quoted;
     }
     case 'http-error':
-      return oracle.urlPattern + ' 返回 ' + oracle.statusCodes.join(' / ');
+      return t.overview.oracle.httpError(oracle.urlPattern, oracle.statusCodes.join(' / '));
     case 'console-error':
-      return '控制台错误匹配 ' + oracle.pattern;
+      return t.overview.oracle.consoleError(oracle.pattern);
     case 'js-error':
-      return '脚本异常匹配 ' + oracle.messagePattern;
+      return t.overview.oracle.jsError(oracle.messagePattern);
     case 'custom-script':
-      return '自定义断言返回真值';
+      return t.overview.oracle.customScript;
   }
 }
 
 export function Overview({ detail: d }: { detail: Detail }) {
+  const { t, locale } = useI18n();
   const edges = d.causalGraph.responseOrderEdges.filter((e) => e.isInversion || e.required);
   const edge = edges.find((e) => e.required) ?? edges[0];
   const pair = edge
@@ -52,10 +57,10 @@ export function Overview({ detail: d }: { detail: Detail }) {
   const first = Math.min(...pair.map((r) => r?.startPerfTime ?? 0));
   const duration = Math.max(1, ...pair.map((r) => (r?.endPerfTime ?? 0) - first));
   const metrics = [
-    { icon: MousePointer2, title: '用户操作', value: d.actions.length },
-    { icon: Network, title: '网络请求', value: d.network.length },
-    { icon: ArrowDownUp, title: '竞态关系', value: edges.length },
-    { icon: ShieldCheck, title: '脱敏替换', value: d.privacyReport.totalReplacements },
+    { icon: MousePointer2, title: t.overview.actions, value: d.actions.length },
+    { icon: Network, title: t.overview.network, value: d.network.length },
+    { icon: ArrowDownUp, title: t.overview.races, value: edges.length },
+    { icon: ShieldCheck, title: t.overview.redactions, value: d.privacyReport.totalReplacements },
   ];
   return (
     <div className="overview">
@@ -74,19 +79,19 @@ export function Overview({ detail: d }: { detail: Detail }) {
         <div className="sectionTitle">
           <h2>
             <Target size={17} />
-            复现条件
+            {t.overview.bugOracle}
           </h2>
           <code>{d.oracle.kind}</code>
         </div>
-        <p className="oracle">{oracleText(d.oracle)}</p>
+        <p className="oracle">{oracleText(d.oracle, t, locale === 'zh-CN')}</p>
         {edge && pair.every(Boolean) && (
           <div className="race">
             <div className="sectionTitle">
-              <h2>
+              <h2 data-testid="race-badge">
                 <ArrowDownUp size={16} />
-                {edge.required ? '必要竞态' : '响应倒置'}
+                {edge.required ? t.overview.requiredRace : t.overview.responseInversion}
               </h2>
-              <span>重叠 {Math.round(edge.overlapMs)} ms</span>
+              <span>{t.overview.overlapMs(Math.round(edge.overlapMs))}</span>
             </div>
             {pair.map(
               (r, i) =>
@@ -123,19 +128,19 @@ export function Overview({ detail: d }: { detail: Detail }) {
         <div className="sectionTitle">
           <h2>
             <MousePointer2 size={16} />
-            操作记录
+            {t.overview.actionLog}
           </h2>
-          <span>{d.actions.length} 步</span>
+          <span>{t.overview.stepCount(d.actions.length)}</span>
         </div>
         <div className="tableWrap">
           <table>
             <thead>
               <tr>
-                <th>序号</th>
-                <th>时间</th>
-                <th>动作</th>
-                <th>目标元素</th>
-                <th>输入值</th>
+                <th>{t.overview.columns.index}</th>
+                <th>{t.overview.columns.time}</th>
+                <th>{t.overview.columns.action}</th>
+                <th>{t.overview.columns.target}</th>
+                <th>{t.overview.columns.value}</th>
               </tr>
             </thead>
             <tbody>

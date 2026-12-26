@@ -307,7 +307,7 @@ export class TabSessionManager {
         ...(options.title ? { title: options.title } : {}),
         createdAt: new Date().toISOString(),
         capturedBy: 'extension',
-        toolVersion: '1.0.0',
+        toolVersion: '1.1.0',
         siteOrigin,
         actionCount: data.actions.length,
         networkCount: data.network.length,
