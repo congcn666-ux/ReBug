@@ -103,6 +103,16 @@ pnpm --filter @rebug/extension build
 pnpm --filter @rebug/extension build:firefox
 ```
 
+#### Record and review a bug with the source build
+
+These steps use the current source tree. The v1.1.0 extension downloads predate the changes below.
+
+1. Load `packages/extension/.output/chrome-mv3` as an unpacked extension. For Firefox, use `packages/extension/.output/firefox-mv2/manifest.json` as a temporary add-on. Reload the web page you want to test.
+2. Reproduce the issue in one tab. The default recording window is 60 seconds. Changing the window retains events that still fit. A full page load starts a new recording, while navigation within a single-page app stays in the same recording. Export before reloading or closing the tab. Recordings live in memory and can also be lost if the browser stops the extension worker.
+3. For a visible defect without a thrown error, choose **Pick an element** while recording. Click the affected element or use **Tab** and **Enter**, then confirm the condition. **Esc** cancels. Pause to freeze the recording before review. Pending requests are discarded on pause.
+4. Add an optional title and choose **Preview**. The preview reflects the current recording and settings. Redaction exceptions may preserve sensitive values. Error screenshots are captured locally and excluded from exports by default. If you opt in, the image is **not redacted**. Inspect the archive before sharing it.
+5. Choose **Export .rebug**, then open the file in Studio. Switching tabs resets the title, exceptions and preview. **Clear** asks for confirmation before removing the current recording.
+
 ### Option 4: Embed the Capture SDK in Your Web App
 
 ```ts

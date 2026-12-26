@@ -54,7 +54,8 @@ function estimateStringBytes(str: string | undefined): number {
  * in-flight network requests until completion or timeout.
  */
 export class EpochRingBuffer {
-  private readonly windowMs: number;
+  private windowMs: number;
+  private latestPerfTime = 0;
   private readonly epochDurationMs: number;
   private readonly maxEvents: number;
   private readonly maxBodyBytes: number;
@@ -69,6 +70,13 @@ export class EpochRingBuffer {
     this.maxEvents = options.maxEvents ?? 800;
     this.maxBodyBytes = options.maxBodyBytes ?? 30 * 1024 * 1024;
     this.inFlightTimeoutMs = options.inFlightTimeoutMs ?? 30_000;
+  }
+
+  /** Resize in place: incomplete requests and retained checkpoint groups remain intact. */
+  setWindowMs(windowMs: number): void {
+    if (!Number.isFinite(windowMs) || windowMs <= 0) throw new RangeError('Invalid capture window');
+    this.windowMs = windowMs;
+    this.evictIfNeeded(this.latestPerfTime);
   }
 
   startNewEpoch(checkpoint: EnvironmentSnapshot, perfTime: number): void {
@@ -133,7 +141,7 @@ export class EpochRingBuffer {
         ...evt,
         bodyBytes: estimateStringBytes(evt.requestBody),
       });
-      this.pruneExpiredInFlight(evt.startPerfTime);
+      this.evictIfNeeded(evt.startPerfTime);
       return;
     }
 
@@ -211,6 +219,9 @@ export class EpochRingBuffer {
   }
 
   private evictIfNeeded(nowPerfTime: number): void {
+    // Reading a response clone can finish out of order. Never move the window backwards.
+    this.latestPerfTime = Math.max(this.latestPerfTime, nowPerfTime);
+    nowPerfTime = this.latestPerfTime;
     this.pruneExpiredInFlight(nowPerfTime);
 
     // Always retain at least the active (latest) epoch
@@ -261,7 +272,20 @@ export class EpochRingBuffer {
     };
   }
 
+  discardPendingRequests(): void {
+    this.inFlight.clear();
+  }
+
+  countDiagnostics(matches: (diagnostic: DiagnosticEvent) => boolean): number {
+    let count = 0;
+    for (const epoch of this.epochs) {
+      for (const diagnostic of epoch.diagnostics) if (matches(diagnostic)) count++;
+    }
+    return count;
+  }
+
   clear(): void {
+    this.latestPerfTime = 0;
     this.epochs = [];
     this.inFlight.clear();
   }

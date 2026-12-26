@@ -270,6 +270,9 @@ importers:
         specifier: ^19.1.0
         version: 19.3.1(react@19.3.1)
     devDependencies:
+      '@rebug/engine':
+        specifier: workspace:*
+        version: link:../engine
       '@tailwindcss/vite':
         specifier: ^4.1.4
         version: 4.3.5(vite@7.3.8(@types/node@22.20.8)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.16))
@@ -288,6 +291,9 @@ importers:
       jsdom:
         specifier: ^26.1.0
         version: 26.1.0
+      playwright:
+        specifier: ^1.66.1
+        version: 1.66.1
       tailwindcss:
         specifier: ^4.1.4
         version: 4.3.5

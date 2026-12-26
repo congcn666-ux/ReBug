@@ -3,6 +3,129 @@ import { unpackRebugBundle } from '@rebug/protocol';
 import { TabSessionManager } from '../src/shared/tab-store.js';
 
 describe('@rebug/extension TabSessionManager', () => {
+  it('redacts the download name and only includes a specifically selected screenshot', async () => {
+    const manager = new TabSessionManager();
+    manager.beginDocument(1, 'synthetic');
+    manager.addScreenshot(1, 'failure.png', new Uint8Array([1, 2]));
+    const key = manager.getStatus(1).screenshotKey!;
+    expect(key).toBeTruthy();
+    const title = '搜索 test.name@example.test';
+    const byDefault = await manager.exportArchive(1, { title });
+    expect(byDefault.filename).toContain('搜索');
+    expect(byDefault.filename).not.toContain('test-name');
+    expect(byDefault.bundle.manifest.title).not.toContain('test.name@example.test');
+    expect((await unpackRebugBundle(byDefault.bytes)).screenshots).toEqual({});
+    const selected = await manager.exportArchive(1, { screenshotKey: key });
+    expect((await unpackRebugBundle(selected.bytes)).screenshots['failure.png']).toEqual(
+      new Uint8Array([1, 2]),
+    );
+    manager.addScreenshot(1, 'failure.png', new Uint8Array([3, 4]));
+    expect(manager.getStatus(1).screenshotKey).not.toBe(key);
+    const replaced = await manager.exportArchive(1, { screenshotKey: key });
+    expect((await unpackRebugBundle(replaced.bytes)).screenshots).toEqual({});
+    manager.clearTab(1);
+    expect(manager.getStatus(1).screenshotKey).toBeNull();
+  });
+
+  it('invalidates pending responses, cookies and screenshot writers across pause and clear', () => {
+    const manager = new TabSessionManager();
+    manager.beginDocument(1, 'fixture');
+    const initial = manager.captureToken(1);
+    manager.ingestMessage(1, {
+      type: 'net',
+      event: {
+        kind: 'net-start',
+        id: 'pending',
+        method: 'GET',
+        url: 'https://example.test',
+        resourceType: 'fetch',
+        requestHeaders: {},
+        startSeq: 1,
+        startPerfTime: 1,
+      },
+    });
+    expect(manager.getStatus(1).inFlightCount).toBe(1);
+    manager.setRecording(1, false);
+    expect(manager.captureToken(1)).toBeUndefined();
+    expect(manager.getStatus(1).inFlightCount).toBe(0);
+    manager.ingestMessage(1, {
+      type: 'oracle-picked',
+      oracle: { kind: 'console-error', pattern: 'not recorded' },
+    });
+    expect(manager.getStatus(1).oracle).toBeNull();
+    manager.setRecording(1, true);
+    const resumed = manager.captureToken(1);
+    expect(resumed).toBeDefined();
+    expect(resumed).not.toBe(initial);
+    manager.ingestMessage(1, {
+      type: 'net',
+      event: {
+        kind: 'net-end',
+        id: 'pending',
+        responseStatus: 200,
+        responseHeaders: {},
+        endSeq: 2,
+        endPerfTime: 5,
+      },
+    });
+    expect(manager.getStatus(1).networkCount).toBe(0);
+    manager.setExtraCookies(1, [
+      { name: 'test', value: 'sample', domain: 'example.test', path: '/' },
+    ]);
+    manager.addScreenshot(1, 'failure.png', new Uint8Array([1, 2, 3]));
+    manager.clearTab(1);
+    expect(manager.captureToken(1)).not.toBe(resumed);
+    const { bundle } = manager.buildSanitizedBundle(1);
+    expect(bundle.snapshot.cookies).toEqual([]);
+    expect(bundle.screenshots).toEqual({});
+    manager.removeTab(1);
+    expect(manager.captureToken(1)).toBeUndefined();
+  });
+
+  it('counts only errors still in the retained window after resizing', () => {
+    const manager = new TabSessionManager(120_000);
+    for (const [i, perfTime] of [0, 20_000, 40_000, 60_000].entries()) {
+      manager.ingestMessage(1, {
+        type: 'diag',
+        event: {
+          id: 'err' + i,
+          seq: i + 1,
+          perfTime,
+          wallTime: 100_000 + perfTime,
+          kind: 'console-error',
+          message: 'Sample ' + i,
+        },
+      });
+    }
+    expect(manager.getStatus(1).errorCount).toBe(4);
+    manager.setWindowMs(1, 30_000);
+    expect(manager.getStatus(1)).toMatchObject({
+      errorCount: 3,
+      diagnosticCount: 3,
+      epochCount: 3,
+    });
+    manager.setWindowMs(1, Number.NaN);
+    expect(manager.getStatus(1).windowMs).toBe(30_000);
+    expect(manager.buildSanitizedBundle(1).bundle.diagnostics).toHaveLength(3);
+  });
+
+  it('keeps a reconnect but isolates a replacement document and keeps recording preferences', () => {
+    const manager = new TabSessionManager();
+    manager.beginDocument(1, 'a');
+    manager.setWindowMs(1, 120000);
+    manager.setOracle(1, { kind: 'console-error', pattern: 'First page' });
+    manager.setRecording(1, false);
+    expect(manager.beginDocument(1, 'a')).toBe(false);
+    expect(manager.getStatus(1).oracle).toMatchObject({ pattern: 'First page' });
+    expect(manager.beginDocument(1, 'b')).toBe(true);
+    expect(manager.getStatus(1)).toMatchObject({
+      oracle: null,
+      recording: false,
+      windowMs: 120000,
+      epochCount: 0,
+    });
+  });
+
   it('isolates per-tab buffers, merges HttpOnly cookies, sanitizes PII, and exports valid .rebug archive', async () => {
     const manager = new TabSessionManager(60_000);
 

@@ -19,6 +19,58 @@ function makeCheckpoint(id: string, baseSeq: number, url: string): EnvironmentSn
 }
 
 describe('@rebug/capture-core EpochRingBuffer', () => {
+  it('resizes around the latest event, keeps the active checkpoint and resolves pending requests', () => {
+    const buf = new EpochRingBuffer({ windowMs: 120_000 });
+    const url = 'https://example.test';
+    for (const [seq, time] of [0, 20_000, 40_000, 60_000].entries()) {
+      buf.startNewEpoch(makeCheckpoint('base' + seq, seq, url), time);
+      buf.pushAction({
+        id: 'a' + seq,
+        type: 'click',
+        url,
+        seq: seq + 1,
+        perfTime: time + 1,
+        wallTime: 100_000 + time,
+      });
+    }
+    buf.handleNetworkEvent({
+      kind: 'net-start',
+      id: 'pending',
+      url,
+      method: 'GET',
+      resourceType: 'fetch',
+      requestHeaders: {},
+      startSeq: 5,
+      startPerfTime: 71_000,
+    });
+    buf.setWindowMs(300_000);
+    expect(buf.getSnapshotData().actions).toHaveLength(4);
+    expect(() => buf.setWindowMs(NaN)).toThrow(RangeError);
+    buf.setWindowMs(30_000);
+    expect(buf.getSnapshotData()).toMatchObject({
+      snapshot: { id: 'base2' },
+      inFlightCount: 1,
+      epochCount: 2,
+    });
+    expect(buf.getSnapshotData().actions.map((a) => a.id)).toEqual(['a2', 'a3']);
+    buf.handleNetworkEvent({
+      kind: 'net-end',
+      id: 'pending',
+      endSeq: 6,
+      endPerfTime: 72_000,
+      responseStatus: 200,
+      responseHeaders: {},
+    });
+    expect(buf.getSnapshotData().network[0]).toMatchObject({ id: 'pending', durationMs: 1000 });
+    buf.setWindowMs(120_000);
+    expect(buf.getSnapshotData().actions).toHaveLength(2);
+    buf.clear();
+    buf.startNewEpoch(makeCheckpoint('fresh', 0, url), 0);
+    buf.startNewEpoch(makeCheckpoint('fresh2', 1, url), 5_000);
+    buf.setWindowMs(15_000);
+    expect(buf.getSnapshotData().epochCount).toBe(2);
+  });
+
   it('evicts old epochs over a 120s stream, advances consistent starting checkpoint, and preserves cross-window in-flight requests', () => {
     const buf = new EpochRingBuffer({
       windowMs: 60_000,
@@ -131,7 +183,10 @@ describe('@rebug/capture-core CaptureSession & L1 Password Protection', () => {
     maskEl.dispatchEvent(new win.Event('input', { bubbles: true }));
 
     btnEl.dispatchEvent(new win.MouseEvent('click', { bubbles: true }));
-    await win.fetch('/api/login', { method: 'POST', body: JSON.stringify({ phone: '13912345678' }) });
+    await win.fetch('/api/login', {
+      method: 'POST',
+      body: JSON.stringify({ phone: '13912345678' }),
+    });
     await new Promise((r) => setTimeout(r, 15));
 
     // Verify L1 protection BEFORE sanitization: raw password & masked field NEVER entered buffer!

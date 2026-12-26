@@ -10,18 +10,33 @@ import {
   packRebugBundle,
   type BugOracle,
   type CookieRecord,
+  type DiagnosticEvent,
   type EnvironmentSnapshot,
   type RebugBundle,
 } from '@rebug/protocol';
 import type { BridgeToBgMessage, TabStatusSummary } from './messages.js';
+import { orderRecording } from './timeline.js';
+
+function isErrorDiagnostic({ kind }: DiagnosticEvent) {
+  return kind === 'js-error' || kind === 'unhandled-rejection' || kind === 'console-error';
+}
+
+interface ExportOptions {
+  title?: string;
+  privacy?: PrivacySanitizerOptions;
+  screenshotKey?: string;
+}
 
 interface TabSessionState {
+  screenshotKey: string | null;
   tabId: number;
+  documentKey?: string;
+  revision: number;
+  captureToken: object;
   recording: boolean;
   windowMs: number;
   buffer: EpochRingBuffer;
   oracle: BugOracle | null;
-  errorCount: number;
   screenshots: Map<string, Uint8Array>;
   extraCookies: CookieRecord[];
   latestCheckpoint: EnvironmentSnapshot | null;
@@ -70,12 +85,14 @@ export class TabSessionManager {
     if (!state) {
       state = {
         tabId,
+        captureToken: {},
+        revision: 0,
         recording: true,
         windowMs: this.defaultWindowMs,
         buffer: new EpochRingBuffer({ windowMs: this.defaultWindowMs }),
         oracle: null,
-        errorCount: 0,
         screenshots: new Map(),
+        screenshotKey: null,
         extraCookies: [],
         latestCheckpoint: null,
       };
@@ -86,19 +103,51 @@ export class TabSessionManager {
 
   setRecording(tabId: number, recording: boolean): void {
     const state = this.getOrCreate(tabId);
+    if (state.recording === recording) return;
+    state.revision++;
+    state.captureToken = {};
+    if (!recording) state.buffer.discardPendingRequests();
     state.recording = recording;
   }
 
+  // Async screenshot and cookie reads must belong to the same uninterrupted capture.
+  captureToken(tabId: number): object | undefined {
+    const state = this.tabs.get(tabId);
+    return state?.recording ? state.captureToken : undefined;
+  }
+
+  documentKey(tabId: number): string | undefined {
+    return this.tabs.get(tabId)?.documentKey;
+  }
+
+  revision(tabId: number): number {
+    return this.tabs.get(tabId)?.revision ?? 0;
+  }
+
+  errorCount(tabId: number): number {
+    return this.tabs.get(tabId)?.buffer.countDiagnostics(isErrorDiagnostic) ?? 0;
+  }
+
+  beginDocument(tabId: number, documentKey: string): boolean {
+    const previous = this.tabs.get(tabId);
+    if (previous?.documentKey === documentKey) return false;
+    const windowMs = previous?.windowMs ?? this.defaultWindowMs;
+    this.tabs.delete(tabId);
+    const state = this.getOrCreate(tabId);
+    state.documentKey = documentKey;
+    state.recording = previous?.recording ?? true;
+    state.windowMs = windowMs;
+    state.buffer = new EpochRingBuffer({ windowMs });
+    return true;
+  }
+
   setWindowMs(tabId: number, windowMs: number): void {
+    if (!Number.isFinite(windowMs)) return;
     const clamped = Math.max(15_000, Math.min(300_000, windowMs));
     const state = this.getOrCreate(tabId);
+    state.buffer.setWindowMs(clamped);
+    state.revision++;
     state.windowMs = clamped;
-    // Re-create buffer with new window preserving latest checkpoint if present
-    const prev = state.buffer.getSnapshotData();
-    state.buffer = new EpochRingBuffer({ windowMs: clamped });
-    if (prev.snapshot) {
-      state.buffer.startNewEpoch(prev.snapshot, 0);
-    }
   }
 
   setExtraCookies(tabId: number, cookies: CookieRecord[]): void {
@@ -108,23 +157,27 @@ export class TabSessionManager {
 
   setOracle(tabId: number, oracle: BugOracle): void {
     const state = this.getOrCreate(tabId);
+    state.revision++;
     state.oracle = oracle;
   }
 
   addScreenshot(tabId: number, name: string, bytes: Uint8Array): void {
     const state = this.getOrCreate(tabId);
+    state.revision++;
+    state.screenshotKey = crypto.randomUUID();
     state.screenshots.set(name, new Uint8Array(bytes));
   }
 
   clearTab(tabId: number): void {
     const state = this.getOrCreate(tabId);
+    state.captureToken = {};
+    state.revision++;
     state.buffer.clear();
     state.oracle = null;
-    state.errorCount = 0;
     state.screenshots.clear();
-    if (state.latestCheckpoint) {
-      state.buffer.startNewEpoch(state.latestCheckpoint, 0);
-    }
+    state.screenshotKey = null;
+    state.latestCheckpoint = null;
+    state.extraCookies = [];
   }
 
   removeTab(tabId: number): void {
@@ -137,25 +190,21 @@ export class TabSessionManager {
    */
   ingestMessage(tabId: number, msg: BridgeToBgMessage): { isError: boolean } {
     const state = this.getOrCreate(tabId);
+    if (!state.recording) return { isError: false };
 
+    state.revision++;
     if (msg.type === 'oracle-picked') {
       state.oracle = msg.oracle;
       if (msg.screenshotDataUrl) {
         const bytes = dataUrlToUint8Array(msg.screenshotDataUrl);
-        if (bytes) state.screenshots.set('failure.png', bytes);
+        if (bytes) this.addScreenshot(tabId, 'failure.png', bytes);
       }
       return { isError: false };
     }
 
     if (msg.type === 'checkpoint') {
       state.latestCheckpoint = msg.snapshot;
-      if (state.recording) {
-        state.buffer.startNewEpoch(msg.snapshot, msg.perfTime);
-      }
-      return { isError: false };
-    }
-
-    if (!state.recording) {
+      state.buffer.startNewEpoch(msg.snapshot, msg.perfTime);
       return { isError: false };
     }
 
@@ -186,12 +235,7 @@ export class TabSessionManager {
 
     if (msg.type === 'diag') {
       state.buffer.pushDiagnostic(msg.event, fallbackCheckpoint);
-      const isError =
-        msg.event.kind === 'js-error' ||
-        msg.event.kind === 'unhandled-rejection' ||
-        msg.event.kind === 'console-error';
-      if (isError) state.errorCount += 1;
-      return { isError };
+      return { isError: isErrorDiagnostic(msg.event) };
     }
 
     return { isError: false };
@@ -199,20 +243,23 @@ export class TabSessionManager {
 
   getStatus(tabId: number): TabStatusSummary {
     const state = this.getOrCreate(tabId);
-    const data = state.buffer.getSnapshotData();
+    const data = orderRecording(state.buffer.getSnapshotData());
     return {
       tabId,
+      documentKey: state.documentKey ?? '',
+      revision: state.revision,
+      screenshotKey: state.screenshotKey,
       recording: state.recording,
       windowMs: state.windowMs,
       actionCount: data.actions.length,
       networkCount: data.network.length,
       diagnosticCount: data.diagnostics.length,
-      errorCount: state.errorCount,
+      errorCount: data.diagnostics.filter(isErrorDiagnostic).length,
       epochCount: data.epochCount,
       inFlightCount: data.inFlightCount,
       oracle: state.oracle,
-      recentDiagnostics: data.diagnostics.slice(-10),
-      recentActions: data.actions.slice(-20),
+      recentDiagnostics: data.diagnostics.slice(-10).map(({ seq, kind }) => ({ seq, kind })),
+      recentActions: data.actions.slice(-20).map(({ seq, type }) => ({ seq, type })),
     };
   }
 
@@ -227,9 +274,8 @@ export class TabSessionManager {
     return { ...snap, cookies: Array.from(map.values()) };
   }
 
-  private inferOracle(state: TabSessionState): BugOracle {
+  private inferOracle(state: TabSessionState, data: ReturnType<typeof orderRecording>): BugOracle {
     if (state.oracle) return state.oracle;
-    const data = state.buffer.getSnapshotData();
     for (let i = data.diagnostics.length - 1; i >= 0; i--) {
       const d = data.diagnostics[i]!;
       if (d.kind === 'js-error' || d.kind === 'unhandled-rejection') {
@@ -257,12 +303,9 @@ export class TabSessionManager {
     return { kind: 'console-error', pattern: 'ReBug manual report' };
   }
 
-  buildSanitizedBundle(
-    tabId: number,
-    options: { title?: string; privacy?: PrivacySanitizerOptions } = {},
-  ): SanitizeBundleResult {
+  buildSanitizedBundle(tabId: number, options: ExportOptions = {}): SanitizeBundleResult {
     const state = this.getOrCreate(tabId);
-    const data = state.buffer.getSnapshotData();
+    const data = orderRecording(state.buffer.getSnapshotData());
     const baseSnapshot = this.mergeCookiesIntoSnapshot(
       data.snapshot ??
         state.latestCheckpoint ?? {
@@ -285,7 +328,7 @@ export class TabSessionManager {
         : [baseSnapshot];
 
     const causalGraph = buildCausalGraph(data.actions, data.network);
-    const oracle = this.inferOracle(state);
+    const oracle = this.inferOracle(state, data);
     const inversionCount = causalGraph.responseOrderEdges.filter((e) => e.isInversion).length;
 
     let siteOrigin = 'http://localhost';
@@ -296,8 +339,9 @@ export class TabSessionManager {
     }
 
     const screenshots: Record<string, Uint8Array> = {};
-    for (const [k, v] of state.screenshots.entries()) {
-      screenshots[k] = v;
+    // Text redaction cannot inspect pixels. Explicit consent applies to one image only.
+    if (options.screenshotKey && options.screenshotKey === state.screenshotKey) {
+      for (const [k, v] of state.screenshots) screenshots[k] = v;
     }
 
     const rawBundle: RebugBundle = {
@@ -338,15 +382,12 @@ export class TabSessionManager {
     return sanitizer.sanitizeBundle(rawBundle);
   }
 
-  async exportArchive(
-    tabId: number,
-    options: { title?: string; privacy?: PrivacySanitizerOptions } = {},
-  ) {
+  async exportArchive(tabId: number, options: ExportOptions = {}) {
     const sanitized = this.buildSanitizedBundle(tabId, options);
     const bytes = await packRebugBundle(sanitized.bundle);
-    const slug = (options.title || sanitized.bundle.manifest.bundleId)
+    const slug = (sanitized.bundle.manifest.title || sanitized.bundle.manifest.bundleId)
       .toLowerCase()
-      .replace(/[^a-z0-9-_]+/g, '-')
+      .replace(/[^a-z0-9_\p{Script=Han}-]+/gu, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 48);
     const filename = `${slug || 'rebug-report'}.rebug`;

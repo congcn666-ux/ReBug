@@ -19,7 +19,7 @@ export default defineContentScript({
   world: 'MAIN',
   main() {
     const nonce = createRandomNonce();
-    const clock = new LogicalClock();
+    const clock = new LogicalClock(undefined, 0);
 
     const post = (payload: MainWorldPayload) => {
       const msg: MainToBridgeMessage = {
