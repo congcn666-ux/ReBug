@@ -103,6 +103,7 @@ export default defineBackground(() => {
           return manager.getStatus(request.tabId);
         case 'set-window-ms':
           manager.setWindowMs(request.tabId, request.windowMs);
+          updateErrorBadge(request.tabId);
           return manager.getStatus(request.tabId);
         case 'clear-buffer':
           manager.clearTab(request.tabId);

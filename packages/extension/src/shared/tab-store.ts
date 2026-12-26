@@ -10,11 +10,16 @@ import {
   packRebugBundle,
   type BugOracle,
   type CookieRecord,
+  type DiagnosticEvent,
   type EnvironmentSnapshot,
   type RebugBundle,
 } from '@rebug/protocol';
 import type { BridgeToBgMessage, TabStatusSummary } from './messages.js';
 import { orderRecording } from './timeline.js';
+
+function isErrorDiagnostic({ kind }: DiagnosticEvent) {
+  return kind === 'js-error' || kind === 'unhandled-rejection' || kind === 'console-error';
+}
 
 interface TabSessionState {
   tabId: number;
@@ -23,7 +28,6 @@ interface TabSessionState {
   windowMs: number;
   buffer: EpochRingBuffer;
   oracle: BugOracle | null;
-  errorCount: number;
   screenshots: Map<string, Uint8Array>;
   extraCookies: CookieRecord[];
   latestCheckpoint: EnvironmentSnapshot | null;
@@ -76,7 +80,6 @@ export class TabSessionManager {
         windowMs: this.defaultWindowMs,
         buffer: new EpochRingBuffer({ windowMs: this.defaultWindowMs }),
         oracle: null,
-        errorCount: 0,
         screenshots: new Map(),
         extraCookies: [],
         latestCheckpoint: null,
@@ -105,15 +108,11 @@ export class TabSessionManager {
   }
 
   setWindowMs(tabId: number, windowMs: number): void {
+    if (!Number.isFinite(windowMs)) return;
     const clamped = Math.max(15_000, Math.min(300_000, windowMs));
     const state = this.getOrCreate(tabId);
+    state.buffer.setWindowMs(clamped);
     state.windowMs = clamped;
-    // Re-create buffer with new window preserving latest checkpoint if present
-    const prev = state.buffer.getSnapshotData();
-    state.buffer = new EpochRingBuffer({ windowMs: clamped });
-    if (prev.snapshot) {
-      state.buffer.startNewEpoch(prev.snapshot, 0);
-    }
   }
 
   setExtraCookies(tabId: number, cookies: CookieRecord[]): void {
@@ -135,7 +134,6 @@ export class TabSessionManager {
     const state = this.getOrCreate(tabId);
     state.buffer.clear();
     state.oracle = null;
-    state.errorCount = 0;
     state.screenshots.clear();
     if (state.latestCheckpoint) {
       state.buffer.startNewEpoch(state.latestCheckpoint, 0);
@@ -201,12 +199,7 @@ export class TabSessionManager {
 
     if (msg.type === 'diag') {
       state.buffer.pushDiagnostic(msg.event, fallbackCheckpoint);
-      const isError =
-        msg.event.kind === 'js-error' ||
-        msg.event.kind === 'unhandled-rejection' ||
-        msg.event.kind === 'console-error';
-      if (isError) state.errorCount += 1;
-      return { isError };
+      return { isError: isErrorDiagnostic(msg.event) };
     }
 
     return { isError: false };
@@ -222,7 +215,7 @@ export class TabSessionManager {
       actionCount: data.actions.length,
       networkCount: data.network.length,
       diagnosticCount: data.diagnostics.length,
-      errorCount: state.errorCount,
+      errorCount: data.diagnostics.filter(isErrorDiagnostic).length,
       epochCount: data.epochCount,
       inFlightCount: data.inFlightCount,
       oracle: state.oracle,

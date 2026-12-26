@@ -3,6 +3,33 @@ import { unpackRebugBundle } from '@rebug/protocol';
 import { TabSessionManager } from '../src/shared/tab-store.js';
 
 describe('@rebug/extension TabSessionManager', () => {
+  it('counts only errors still in the retained window after resizing', () => {
+    const manager = new TabSessionManager(120_000);
+    for (const [i, perfTime] of [0, 20_000, 40_000, 60_000].entries()) {
+      manager.ingestMessage(1, {
+        type: 'diag',
+        event: {
+          id: 'err' + i,
+          seq: i + 1,
+          perfTime,
+          wallTime: 100_000 + perfTime,
+          kind: 'console-error',
+          message: 'Sample ' + i,
+        },
+      });
+    }
+    expect(manager.getStatus(1).errorCount).toBe(4);
+    manager.setWindowMs(1, 30_000);
+    expect(manager.getStatus(1)).toMatchObject({
+      errorCount: 3,
+      diagnosticCount: 3,
+      epochCount: 3,
+    });
+    manager.setWindowMs(1, Number.NaN);
+    expect(manager.getStatus(1).windowMs).toBe(30_000);
+    expect(manager.buildSanitizedBundle(1).bundle.diagnostics).toHaveLength(3);
+  });
+
   it('keeps a reconnect but isolates a replacement document and keeps recording preferences', () => {
     const manager = new TabSessionManager();
     manager.beginDocument(1, 'a');

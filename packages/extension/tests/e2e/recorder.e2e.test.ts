@@ -175,6 +175,22 @@ extensionTest(
         ]).size,
       ).toBe(7);
       expect(result.oracle.kind).toBe('console-error');
+      const resized = await rpc<TabStatusSummary>(fixture.panel, {
+        type: 'set-window-ms',
+        tabId: fixture.tabId,
+        windowMs: 120_000,
+      });
+      expect(resized).toMatchObject({
+        windowMs: 120_000,
+        actionCount: 2,
+        networkCount: 2,
+        errorCount: 1,
+        diagnosticCount: 1,
+      });
+      const again = await exported();
+      expect(again.actions).toEqual(result.actions);
+      expect(again.network).toEqual(result.network);
+      expect(again.causalGraph).toEqual(result.causalGraph);
     } finally {
       await close();
     }
