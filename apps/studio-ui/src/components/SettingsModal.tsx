@@ -2,16 +2,51 @@ import { useEffect, useRef } from 'react';
 import { Globe, Moon, Sun, X } from 'lucide-react';
 import { Button } from './ui/button';
 import { getMessages, useI18n, type LanguagePreference } from '../i18n';
+import type { Theme } from '../theme';
+import { version } from '../../package.json';
 
 interface SettingsModalProps {
   open: boolean;
   onClose: () => void;
   light: boolean;
-  setLight: (next: boolean) => void;
+  theme: Theme;
+  setTheme: (next: Theme) => void;
   port: number;
 }
 
-export function SettingsModal({ open, onClose, light, setLight, port }: SettingsModalProps) {
+function Choices<T extends string>({
+  name,
+  options,
+  value,
+  select,
+  label,
+}: {
+  name: string;
+  options: { value: T; label: string }[];
+  value: T;
+  select: (value: T) => void;
+  label: string;
+}) {
+  return (
+    <div className="segmented" role="radiogroup" aria-label={label}>
+      {options.map((opt) => (
+        <label key={opt.value}>
+          <input
+            type="radio"
+            name={name}
+            value={opt.value}
+            checked={opt.value === value}
+            data-testid={`${name}-${opt.value}`}
+            onChange={() => select(opt.value)}
+          />
+          <span>{opt.label}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+export function SettingsModal({ open, onClose, light, theme, setTheme, port }: SettingsModalProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const { pref, systemLocale, setPref, t } = useI18n();
 
@@ -26,7 +61,7 @@ export function SettingsModal({ open, onClose, light, setLight, port }: Settings
 
   const detectedName = getMessages(systemLocale).languageName;
   const languageOptions: { value: LanguagePreference; label: string }[] = [
-    { value: 'system', label: t.settings.followSystem(detectedName) },
+    { value: 'system', label: t.settings.followSystem },
     { value: 'en', label: t.settings.english },
     { value: 'zh-CN', label: t.settings.chinese },
   ];
@@ -60,22 +95,14 @@ export function SettingsModal({ open, onClose, light, setLight, port }: Settings
             <Globe size={15} />
             <span>{t.settings.languageLabel}</span>
           </div>
-          <p className="settingsHint">{t.settings.languageHint}</p>
-          <div className="segmented" role="radiogroup" aria-label={t.settings.languageLabel}>
-            {languageOptions.map((opt) => (
-              <button
-                key={opt.value}
-                type="button"
-                role="radio"
-                aria-checked={pref === opt.value}
-                data-testid={`lang-${opt.value}`}
-                className={pref === opt.value ? 'active' : ''}
-                onClick={() => setPref(opt.value)}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          <Choices
+            name="lang"
+            label={t.settings.languageLabel}
+            options={languageOptions}
+            value={pref}
+            select={setPref}
+          />
+          <p className="settingsHint">{t.settings.languageHint(detectedName)}</p>
         </section>
 
         <section className="settingsGroup">
@@ -83,34 +110,17 @@ export function SettingsModal({ open, onClose, light, setLight, port }: Settings
             {light ? <Sun size={15} /> : <Moon size={15} />}
             <span>{t.settings.themeLabel}</span>
           </div>
-          <div className="segmented" role="radiogroup" aria-label={t.settings.themeLabel}>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={!light}
-              data-testid="theme-dark"
-              className={!light ? 'active' : ''}
-              onClick={() => {
-                localStorage.setItem('theme', 'dark');
-                setLight(false);
-              }}
-            >
-              {t.settings.dark}
-            </button>
-            <button
-              type="button"
-              role="radio"
-              aria-checked={light}
-              data-testid="theme-light"
-              className={light ? 'active' : ''}
-              onClick={() => {
-                localStorage.setItem('theme', 'light');
-                setLight(true);
-              }}
-            >
-              {t.settings.light}
-            </button>
-          </div>
+          <Choices<Theme>
+            name="theme"
+            label={t.settings.themeLabel}
+            options={[
+              { value: 'system', label: t.settings.followSystem },
+              { value: 'dark', label: t.settings.dark },
+              { value: 'light', label: t.settings.light },
+            ]}
+            value={theme}
+            select={setTheme}
+          />
         </section>
 
         <section className="settingsGroup settingsAbout">
@@ -121,7 +131,7 @@ export function SettingsModal({ open, onClose, light, setLight, port }: Settings
             <div>
               <dt>{t.settings.version}</dt>
               <dd>
-                <code>v1.1.0</code>
+                <code>v{version}</code>
               </dd>
             </div>
             <div>

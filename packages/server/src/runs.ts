@@ -38,13 +38,15 @@ export type EngineEvent =
   | { type: 'round'; round: VerificationRound }
   | { type: 'finished'; summary: RunSummary };
 
-type Listener = (data: string) => void;
+type Listener = (data: string, sequence: number) => void;
 interface Session {
   controller: AbortController;
   listeners: Set<Listener>;
   history: string[];
+  sequence: number;
   task?: Promise<void>;
   terminal?: boolean;
+  finished?: boolean;
 }
 
 export class RunManager {
@@ -52,10 +54,15 @@ export class RunManager {
   private closing = false;
   constructor(private readonly store: FileWorkspaceStore) {}
 
-  subscribe(id: string, send: Listener) {
+  subscribe(id: string, send: Listener, after = 0) {
     const session = this.sessions.get(id);
-    if (!session) return;
-    for (const event of session.history) send(event);
+    if (!session || after > session.sequence || (session.finished && after === session.sequence))
+      return;
+    // History is a bounded tail. Keep sequence numbers stable as older events expire.
+    const offset = session.sequence - session.history.length;
+    for (let i = Math.max(0, after - offset); i < session.history.length; i++) {
+      send(session.history[i]!, offset + i + 1);
+    }
     session.listeners.add(send);
     return () => {
       session.listeners.delete(send);
@@ -88,6 +95,7 @@ export class RunManager {
       controller: new AbortController(),
       listeners: new Set(),
       history: [],
+      sequence: 0,
     };
     this.sessions.set(run.id, session);
     session.task = this.execute(session, run, directory, bytes, input);
@@ -105,11 +113,13 @@ export class RunManager {
     let logFailed = false;
     const publish = (event: EngineEvent) => {
       const data = JSON.stringify(event);
+      if (event.type === 'finished') session.finished = true;
+      session.sequence++;
       session.history.push(data);
       if (session.history.length > 512) session.history.shift();
       for (const send of session.listeners) {
         try {
-          send(data);
+          send(data, session.sequence);
         } catch {
           session.listeners.delete(send);
         }

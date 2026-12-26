@@ -1,26 +1,79 @@
 import { createRoot } from 'react-dom/client';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { FilePlus2, Search, Sun, Moon, RefreshCw, PanelLeft, Settings } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
+import { FilePlus2, Sun, Moon, RefreshCw, PanelLeft, Settings } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { connect, type Client, type Detail } from './connection';
 import type { WorkspaceBundleEntry } from '@rebug/protocol';
 import './style.css';
 import { Inspector } from './components/Inspector';
+import { ImportReport, useImports } from './components/Imports';
 import { SettingsModal } from './components/SettingsModal';
 import { chooseRecording, watchRecordings } from './desktop';
 import { I18nProvider, getMessages, useI18n } from './i18n';
+import { WorkspaceSidebar, narrowScreen, emptySearch } from './components/WorkspaceSidebar';
+import { useTheme } from './theme';
+import { useRuns } from './runs';
+
+// Key this boundary by recording so an old detail can never be paired with a new run ID.
+function Recording(props: Omit<ComponentProps<typeof Inspector>, 'detail'>) {
+  const { id, client } = props;
+  const { t } = useI18n();
+  const [attempt, setAttempt] = useState(0);
+  const [detail, setDetail] = useState<Detail>();
+  const [failure, setFailure] = useState<string>();
+  useEffect(() => {
+    let stale = false;
+    void client.detail(id).then(
+      (data) => {
+        if (!stale) setDetail(data);
+      },
+      (error: unknown) => {
+        if (!stale) setFailure(String(error instanceof Error ? error.message : error));
+      },
+    );
+    return () => {
+      stale = true;
+    };
+  }, [id, client, attempt]);
+
+  if (detail) return <Inspector {...props} detail={detail} />;
+  return (
+    <div className="empty">
+      {failure === undefined ? (
+        <h1 role="status">{t.empty.loading}</h1>
+      ) : (
+        <>
+          <h1>{t.empty.recordingFailed}</h1>
+          <p role="alert">{failure}</p>
+          <Button
+            data-testid="retry-detail"
+            onClick={() => {
+              setFailure(undefined);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            <RefreshCw />
+            {t.empty.retry}
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
 
 function Workspace({ client }: { client: Client }) {
   const { t } = useI18n();
-  const [light, setLight] = useState(localStorage.getItem('theme') === 'light');
+  const { light, theme, setTheme } = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [items, setItems] = useState<WorkspaceBundleEntry[]>([]);
   const [active, setActive] = useState(client.initialBundleId);
-  const [detail, setDetail] = useState<Detail>();
-  const [query, setQuery] = useState('');
+  const listRequest = useRef(0);
+  const [listError, setListError] = useState<string>();
+  const [listing, setListing] = useState(true);
+  const [search, setSearch] = useState(emptySearch);
   const [error, setError] = useState('');
   const [drag, setDrag] = useState(false);
-  const [open, setOpen] = useState(window.innerWidth > 760);
+  const [open, setOpen] = useState(!narrowScreen.matches);
   const picker = useRef<HTMLInputElement>(null);
   const fail = useCallback(
     (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
@@ -28,54 +81,49 @@ function Workspace({ client }: { client: Client }) {
   );
   const refresh = useCallback(
     async (preferred?: string) => {
-      const entries = await client.list();
-      setItems(entries);
-      setActive(
-        (old) => entries.find((item) => item.id === (preferred ?? old))?.id ?? entries[0]?.id,
-      );
+      const request = ++listRequest.current;
+      setListing(true);
+      setListError(undefined);
+      try {
+        const entries = await client.list();
+        if (request !== listRequest.current) return;
+        setItems(entries);
+        setActive(
+          (old) => entries.find((item) => item.id === (preferred ?? old))?.id ?? entries[0]?.id,
+        );
+      } catch (error) {
+        if (request === listRequest.current)
+          setListError(error instanceof Error ? error.message : String(error));
+      } finally {
+        if (request === listRequest.current) setListing(false);
+      }
     },
     [client],
   );
   useEffect(() => {
-    void refresh().catch(fail);
-  }, [refresh, fail]);
-  useEffect(() => {
-    setDetail(undefined);
-    let stale = false;
-    if (active)
-      void client
-        .detail(active)
-        .then((data) => {
-          if (!stale) setDetail(data);
-        })
-        .catch(fail);
-    return () => {
-      stale = true;
-    };
-  }, [active, client, fail]);
-  const importFiles = useCallback(
-    async (files: File[]) => {
+    void refresh();
+  }, [refresh]);
+  const runs = useRuns(client, refresh);
+  const onImported = useCallback(
+    async (latest: string) => {
       setError('');
-      let latest: string | undefined;
-      try {
-        for (const file of files) latest = (await client.importFile(file)).id;
-      } catch (e) {
-        fail(e);
-      }
-      if (latest) {
-        setQuery('');
-        await refresh(latest).catch(fail);
-        if (window.innerWidth <= 760) setOpen(false);
-      }
+      setSearch(emptySearch);
+      await refresh(latest);
     },
-    [client, fail, refresh],
+    [refresh],
   );
+  const { importFiles, report, dismiss } = useImports(client, onImported);
+  const main = useRef<HTMLElement>(null);
+  const importing = Boolean(report && report.done < report.total);
+  useEffect(() => {
+    if (importing || report?.done) {
+      main.current?.scrollTo(0, 0);
+      if (narrowScreen.matches) setOpen(false);
+    }
+  }, [importing, report?.total]);
   useEffect(() => watchRecordings(importFiles, fail), [importFiles, fail]);
   const choose = () => chooseRecording(() => picker.current?.click(), fail);
 
-  const filtered = items.filter((item) =>
-    (item.name + ' ' + item.siteOrigin).toLowerCase().includes(query.trim().toLowerCase()),
-  );
   return (
     <div
       className={'studio ' + (light ? 'light ' : '') + (open ? 'expanded' : '')}
@@ -108,7 +156,10 @@ function Workspace({ client }: { client: Client }) {
           size="icon"
           variant="ghost"
           aria-label={t.header.toggleWorkspace}
+          aria-keyshortcuts="Control+k Meta+k"
           data-testid="toggle-workspace"
+          aria-expanded={open}
+          aria-controls={open ? 'workspace' : undefined}
           onClick={() => setOpen(!open)}
         >
           <PanelLeft />
@@ -134,10 +185,7 @@ function Workspace({ client }: { client: Client }) {
           size="icon"
           aria-label={t.header.toggleTheme}
           data-testid="toggle-theme"
-          onClick={() => {
-            localStorage.setItem('theme', light ? 'dark' : 'light');
-            setLight(!light);
-          }}
+          onClick={() => setTheme(light ? 'dark' : 'light')}
         >
           {light ? <Moon /> : <Sun />}
         </Button>
@@ -151,66 +199,41 @@ function Workspace({ client }: { client: Client }) {
           <Settings />
         </Button>
       </header>
-      {open && (
-        <aside>
-          <div className="flex items-center justify-between">
-            <h2>
-              {t.sidebar.workspace} <span>{items.length}</span>
-            </h2>
+      <WorkspaceSidebar
+        sessions={runs.sessions}
+        open={open}
+        setOpen={setOpen}
+        items={items}
+        active={active}
+        select={(id) => {
+          setActive(id);
+          setError('');
+        }}
+        search={search}
+        changeSearch={setSearch}
+        choose={choose}
+        refresh={() => void refresh()}
+        listing={listing}
+        failed={listError !== undefined}
+      />
+      <main ref={main}>
+        <ImportReport report={report} dismiss={dismiss} />
+        {listError !== undefined && (
+          <div role="alert">
+            <span>
+              {t.empty.listFailed} {listError}
+            </span>
             <Button
-              size="icon"
-              variant="ghost"
-              aria-label={t.sidebar.refreshWorkspace}
-              data-testid="refresh-workspace"
-              onClick={() => void refresh().catch(fail)}
+              variant="outline"
+              size="sm"
+              data-testid="retry-list"
+              onClick={() => void refresh()}
             >
               <RefreshCw />
+              {t.empty.retry}
             </Button>
           </div>
-          <label className="search">
-            <Search size={15} />
-            <input
-              data-testid="workspace-search"
-              placeholder={t.sidebar.searchPlaceholder}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
-          <div className="entries">
-            {filtered.map((item) => (
-              <button
-                className="entry"
-                key={item.id}
-                aria-pressed={item.id === active}
-                onClick={() => {
-                  setActive(item.id);
-                  setError('');
-                  if (window.innerWidth <= 760) setOpen(false);
-                }}
-              >
-                <b>{item.name}</b>
-                <small>{item.siteOrigin}</small>
-                <div className="flex items-center justify-between">
-                  <span data-state={item.lastVerifyStatus}>
-                    {t.verifyLabels[item.lastVerifyStatus ?? 'unverified']}
-                  </span>
-                  <time>{new Date(item.addedAt).toLocaleDateString(t.localeTag)}</time>
-                </div>
-              </button>
-            ))}
-            {!filtered.length && (
-              <p data-testid="workspace-empty">
-                {query ? t.sidebar.noMatches : t.sidebar.emptyHint}
-              </p>
-            )}
-          </div>
-          <button className="drop" data-testid="import-bundle" onClick={choose}>
-            <FilePlus2 size={17} />
-            {t.sidebar.importDrop}
-          </button>
-        </aside>
-      )}
-      <main>
+        )}
         {error && (
           <div role="alert">
             {error}
@@ -219,15 +242,19 @@ function Workspace({ client }: { client: Client }) {
             </Button>
           </div>
         )}
-        {detail ? (
-          <Inspector
+        {active ? (
+          <Recording
             key={active}
-            id={active!}
-            detail={detail}
+            id={active}
             client={client}
             refresh={refresh}
             fail={fail}
+            runs={runs}
           />
+        ) : listing ? (
+          <div className="empty" role="status">
+            {t.empty.loadingList}
+          </div>
         ) : (
           <div className="empty">
             <svg width="252" height="114" viewBox="0 0 252 114" fill="none" aria-hidden="true">
@@ -250,7 +277,7 @@ function Workspace({ client }: { client: Client }) {
               <circle cx="181" cy="80" r="6" fill="var(--warn)" />
               <circle cx="236" cy="32" r="6" fill="var(--primary)" />
             </svg>
-            <h1>{active ? t.empty.loading : t.empty.open}</h1>
+            <h1>{t.empty.open}</h1>
             <p>{t.empty.hint}</p>
             <Button data-testid="choose-file" onClick={choose}>
               <FilePlus2 />
@@ -264,7 +291,8 @@ function Workspace({ client }: { client: Client }) {
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         light={light}
-        setLight={setLight}
+        theme={theme}
+        setTheme={setTheme}
         port={client.port}
       />
     </div>

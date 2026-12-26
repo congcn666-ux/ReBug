@@ -82,6 +82,31 @@ it('loads the built Studio, auto-detects en-US locale, switches language in Sett
     await page.getByTestId('wf-race-edge').waitFor();
     expect(await page.getByTestId('wf-race-edge').textContent()).toBe('Required Race');
     await capture('waterfall-en');
+    const find = page.getByTestId('wf-search');
+    const count = page.getByTestId('wf-count');
+    await find.fill('get 苹果 200');
+    expect(await count.innerText()).toBe('1 / 2');
+    await find.press('Shift+Enter');
+    expect(await count.innerText()).toBe('2 / 2');
+    expect(await page.getByTestId('wf-req-1').getAttribute('aria-current')).toBe('true');
+    await page.getByRole('button', { name: 'Next request' }).click();
+    expect(await count.innerText()).toBe('1 / 2');
+    await page.getByRole('button', { name: 'Previous request' }).click();
+    await find.press('Enter');
+    expect(await count.innerText()).toBe('1 / 2');
+    await find.fill('REQ_APPLE');
+    expect(await count.innerText()).toBe('1 / 1');
+    await find.press('Control+Enter');
+    await page.getByTestId('event-drawer').waitFor();
+    await page.getByText('act_1 → req_apple').waitFor();
+    await page.keyboard.press('Escape');
+    await page.getByTestId('event-drawer').waitFor({ state: 'detached' });
+    expect(await find.evaluate((el) => document.activeElement === el)).toBe(true);
+    await find.fill('404');
+    expect(await count.innerText()).toBe('No matches');
+    expect(await page.getByTestId('wf-race-edge').isVisible()).toBe(true);
+    await find.press('Escape');
+    expect(await find.inputValue()).toBe('');
 
     // Switch to Chinese via Settings modal and verify live update + persistence
     await page.getByTestId('open-settings').click();
@@ -92,6 +117,22 @@ it('loads the built Studio, auto-detects en-US locale, switches language in Sett
     await page.getByTestId('settings-close').click();
     expect(await page.getByTestId('wf-race-edge').textContent()).toBe('必要竞态');
     await capture('waterfall-zh');
+    await page.setViewportSize({ width: 375, height: 720 });
+    await page.getByTestId('zoom-in').click();
+    await find.fill('手机');
+    await page.waitForFunction(() => (document.querySelector('.timeline')?.scrollLeft ?? 0) > 0);
+    expect(await page.getByTestId('wf-open').innerText()).toContain('苹果手机');
+    expect(await page.getByTestId('wf-req-0').isVisible()).toBe(true);
+    expect(await page.getByTestId('wf-race-edge').isVisible()).toBe(true);
+    expect(
+      await page.locator('.waterfall').evaluate((el) => el.scrollWidth <= el.clientWidth),
+    ).toBe(true);
+    await page.locator('.waterfall').scrollIntoViewIfNeeded();
+    await capture('waterfall-search-mobile');
+    await page.getByTestId('wf-open').click();
+    await page.getByTestId('event-drawer').waitFor();
+    await page.getByTestId('drawer-close').click();
+    await page.setViewportSize({ width: 1280, height: 800 });
 
     await page.reload();
     await page.getByRole('heading', { name: bundle.manifest.title! }).waitFor();

@@ -34,11 +34,16 @@ it('streams authorized BB-01 replay, minimization, verification and cancellation
     expect(res.status).toBe(202);
     return ((await res.json()) as { runId: string }).runId;
   }
-  function collect(id: string) {
+  function collect(id: string, after?: number) {
     return new Promise<EngineEvent[]>((done, reject) => {
       const events: EngineEvent[] = [];
       const ws = new WebSocket(
-        engine.url.replace('http:', 'ws:') + '/ws/runs/' + id + '?token=' + engine.token,
+        engine.url.replace('http:', 'ws:') +
+          '/ws/runs/' +
+          id +
+          '?token=' +
+          engine.token +
+          (after === undefined ? '' : '&after=' + after),
         { origin: engine.url },
       );
       const timeout = setTimeout(() => {
@@ -47,7 +52,13 @@ it('streams authorized BB-01 replay, minimization, verification and cancellation
       }, 25000);
       ws.on('error', reject);
       ws.on('message', (data) => {
-        const event = JSON.parse(data.toString()) as EngineEvent;
+        const message = JSON.parse(data.toString());
+        if (after !== undefined && message.sequence !== after + events.length + 1) {
+          reject(new Error('Unexpected event sequence'));
+          ws.close();
+          return;
+        }
+        const event = (after === undefined ? message : message.event) as EngineEvent;
         events.push(event);
         if (event.type === 'finished') {
           done(events);
@@ -89,6 +100,19 @@ it('streams authorized BB-01 replay, minimization, verification and cancellation
       summary: { status: 'completed', oracleStatus: 'REPRODUCED' },
     });
     expect(await collect(replay)).toEqual(events);
+    expect(await collect(replay, 0)).toEqual(events);
+    expect(await collect(replay, 2)).toEqual(events.slice(2));
+    expect(await collect(replay, events.length - 1)).toEqual(events.slice(-1));
+    await expect(collect(replay, -1)).rejects.toThrow('Early close');
+    await expect(collect(replay, events.length)).rejects.toThrow('Early close');
+    await expect(collect(replay, events.length + 1)).rejects.toThrow('Early close');
+    const summary = await post('runs/' + replay + '/summary', {});
+    expect(await summary.json()).toEqual(await store.getRun(replay));
+    expect((await post('runs/bad/summary', {})).status).toBe(400);
+    expect((await post('runs/' + bundleId + '/summary', {})).status).toBe(404);
+    expect(
+      (await fetch(engine.url + '/api/runs/' + replay + '/summary', { method: 'POST' })).status,
+    ).toBe(401);
     const image = await post('runs/' + replay + '/screenshot/final', {});
     expect(((await image.json()) as { image: string }).image).toMatch(/^iVBOR/);
     expect((await post('runs/' + replay + '/screenshot/other', {})).status).toBe(400);

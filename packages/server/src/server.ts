@@ -1,5 +1,6 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
 import { once } from 'node:events';
+import { z } from 'zod';
 import { createAdaptorServer } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { createNodeWebSocket } from '@hono/node-ws';
@@ -11,6 +12,8 @@ import { bodyLimit } from 'hono/body-limit';
 import type { GeneratedTestFile } from '@rebug/codegen';
 import { RebugArchiveError, unpackRebugBundle } from '@rebug/protocol';
 import { FileWorkspaceStore } from './workspace/index.js';
+
+const zRunId = z.string().uuid();
 
 export interface ServerOptions {
   store?: FileWorkspaceStore;
@@ -151,6 +154,18 @@ function buildApp(
       c.json(await manager.start('verify', c.req.valid('json')), 202),
     )
     .post('/api/runs/:id/cancel', (c) => c.json({ cancelled: manager.cancel(c.req.param('id')) }))
+    .post('/api/runs/:id/summary', async (c) => {
+      const id = c.req.param('id');
+      if (!zRunId.safeParse(id).success)
+        throw new HTTPException(400, { message: 'Invalid run ID' });
+      try {
+        return c.json(await store.getRun(id));
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === 'ENOENT')
+          throw new HTTPException(404, { message: 'Run not found' });
+        throw error;
+      }
+    })
     .post('/api/runs/:id/screenshot/:kind', async (c) => {
       const kind = c.req.param('kind');
       if (kind !== 'original' && kind !== 'final')
@@ -163,11 +178,28 @@ function buildApp(
       '/ws/runs/:id',
       socket.upgradeWebSocket((c) => {
         const id = c.req.param('id')!;
+        const cursor = c.req.query('after');
         let unsubscribe: (() => void) | undefined;
         return {
           onOpen(_, ws) {
-            unsubscribe = manager.subscribe(id, (data) => ws.send(data));
-            if (!unsubscribe) ws.close(1008, 'Unknown run');
+            // Preserve the original raw event stream for clients that omit the cursor.
+            const after = Number(cursor ?? 0);
+            if (
+              !Number.isSafeInteger(after) ||
+              after < 0 ||
+              (cursor !== undefined && String(after) !== cursor)
+            ) {
+              ws.close(1008, 'Invalid cursor');
+              return;
+            }
+            unsubscribe = manager.subscribe(
+              id,
+              (data, sequence) => {
+                ws.send(cursor === undefined ? data : `{"sequence":${sequence},"event":${data}}`);
+              },
+              after,
+            );
+            if (!unsubscribe) ws.close(1008, 'Unknown run or cursor');
           },
           onClose() {
             unsubscribe?.();

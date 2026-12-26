@@ -93,7 +93,17 @@ function Screenshots({
   );
 }
 
+export function useRunOptions(initial?: RunInput) {
+  const [mode, setMode] = useState<'mock' | 'live'>(initial?.mode ?? 'mock');
+  const [rate, setRate] = useState<RunInput['playbackRate']>(initial?.playbackRate ?? 1);
+  const [headed, setHeaded] = useState(initial?.headless === false);
+  const [runs, setRuns] = useState(String(initial?.runs ?? 5));
+  return { mode, setMode, rate, setRate, headed, setHeaded, runs, setRuns };
+}
+
 interface RunnerProps {
+  options: ReturnType<typeof useRunOptions>;
+  cancelling: boolean;
   kind: RunKind;
   busy: boolean;
   runId?: string;
@@ -107,6 +117,8 @@ interface RunnerProps {
 }
 
 export function Runner({
+  options,
+  cancelling,
   kind,
   busy,
   runId,
@@ -119,10 +131,7 @@ export function Runner({
   cancel,
 }: RunnerProps) {
   const { t } = useI18n();
-  const [mode, setMode] = useState<'mock' | 'live'>('mock');
-  const [rate, setRate] = useState<RunInput['playbackRate']>(1);
-  const [headed, setHeaded] = useState(false);
-  const [runs, setRuns] = useState('5');
+  const { mode, setMode, rate, setRate, headed, setHeaded, runs, setRuns } = options;
   const log = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
@@ -149,7 +158,7 @@ export function Runner({
             if (!busy)
               start({
                 mode,
-                headless: !headed,
+                headless: kind === 'minimize' || !headed,
                 runs: kind === 'verify' ? Number(runs) : undefined,
                 playbackRate: kind === 'replay' ? rate : undefined,
               });
@@ -226,11 +235,11 @@ export function Runner({
               variant="outline"
               type="button"
               data-testid="run-cancel"
-              disabled={!runId}
+              disabled={!runId || cancelling}
               onClick={cancel}
             >
               <Square />
-              {t.runner.cancel}
+              {cancelling ? t.runner.cancelling : t.runner.cancel}
             </Button>
           ) : (
             <Button type="submit" data-testid="run-start">
@@ -253,8 +262,8 @@ export function Runner({
           {rounds.map(({ round: r }) => (
             <details key={r.round}>
               <summary>
-                {t.runner.roundLabel(r.round)}{' '}
-                <strong data-result={r.verdict}>{r.verdict}</strong> {r.elapsedMs} ms
+                {t.runner.roundLabel(r.round)} <strong data-result={r.verdict}>{r.verdict}</strong>{' '}
+                {r.elapsedMs} ms
               </summary>
               <p>{r.reason}</p>
               {r.newPageErrors.map((e, i) => (
@@ -280,7 +289,11 @@ export function Runner({
         <div role="log" ref={log}>
           {events.length
             ? events.slice(-300).map((e, i) => (
-                <div key={i} className={e.type} data-barrier={e.type === 'barrier' ? e.event.type : undefined}>
+                <div
+                  key={i}
+                  className={e.type}
+                  data-barrier={e.type === 'barrier' ? e.event.type : undefined}
+                >
                   <time>
                     {'timestampMs' in e
                       ? new Date(e.timestampMs).toLocaleTimeString(t.localeTag, { hour12: false }) +

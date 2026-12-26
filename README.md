@@ -120,12 +120,23 @@ initReBug({
 
 ---
 
+## Working with recordings in Studio
+
+These controls are available in the current source build. The v1.1.0 installers predate these changes.
+
+- Drop several `.rebug` files into Web Studio. A damaged file gets its own error and the remaining files continue importing. Studio opens the last successful import.
+- Press **Ctrl+K** (**⌘K** on macOS) to search by recording name or site. Combine the search with a verification status, then press **Enter** to open the first match. **Esc** clears the filters.
+- In **Race Waterfall**, try `GET search 200` to find successful search requests. Terms can match the URL, method, status or request ID. **Enter** and **Shift+Enter** cycle through multiple matches. **Ctrl+Enter** or **⌘Enter** opens details. The timeline keeps the other requests and race edges in view.
+- Switch recordings during a run and return to its console to check progress or cancel. Studio keeps active runs and up to eight recent results in the current window. Reloading clears this view.
+- If the event stream drops, Studio retries automatically. If the connection stays down, choose **Reconnect** before starting another run. A partial log can still have a saved final result.
+
 ## Language & Settings
 
 ReBug Studio, the Browser Extension, and the SDK all support **English** and **Simplified Chinese (`简体中文`)**:
 
 - **Automatic Detection**: Defaults automatically to Chinese on Chinese system locales (`zh*`) and English on all other locales.
-- **Instant Switching**: Click the **Settings (gear)** icon in Studio's top-right header (or the language dropdown in the extension header) to switch between **Follow System**, **English**, and **简体中文** at any time. Your preference persists locally.
+- Open **Settings** in Studio or the language menu in the extension to follow the system language or select **English** or **简体中文**.
+- In the current source build, **Settings → Appearance → System** follows light and dark mode changes. The toolbar toggle selects a fixed theme. If local storage is unavailable, changes last until you reload.
 
 ---
 
