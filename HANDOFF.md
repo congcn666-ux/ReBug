@@ -2,22 +2,21 @@
 
 ## 当前状态
 
-- 进度为 37 / 38。T01 至 T37 已完成，T38 尚未发布。
-- 当前基线为独立仓库的 main 根提交。后续 T38 改动使用 feat/track-4-studio-desktop，从该基线创建。
-- 仓库保持私有。未经用户明确确认，不更改可见性、不打版本标签、不发布安装包或 npm 包。
+- 进度为 38 / 38。T01 至 T38 已全部完成。
+- 独立干净仓库已按用户确认转为 Public，旧历史仓库保持 Private 只读归档。
+- `v1.0.0` 已在 `main` 上合龙、打标签并发布至 GitHub Releases（包含三平台桌面安装包、Chrome/Firefox 扩展 ZIP、8 个 npm 离线归档与 `SHA256SUMS`）；npm registry 发布暂未启用，待后续按需配置 Trusted Publishing 后单独执行。
 
 ## 验证记录
 
-迁移前的源代码已通过全量构建、类型检查、103 项单元测试、20 项无头端到端测试和单独的 Windows 原生测试。BugBench 19 项通过，Mock 与 Live 各 120 次复现，12 组生成用例通过。Windows、Linux、macOS 通用版和浏览器扩展完成打包预检，8 个 npm 包完成离线预演。新仓库的运行记录以其自身的 Actions 页面为准。
+- 本机全量验证（Node.js 24、pnpm 11.7.0、稳定版 Rust）：`pnpm build`（12/12）、`pnpm typecheck`（22/22）、`pnpm test`（103/103）、`pnpm run test:e2e`（20/20）、`pnpm benchmark`（19/19 门禁，Mock + Live 240/240，BB-03 约简 35 → 4 步，12 组生成测试全通，隐私 0 泄露）及隔离桌面原生 E2E（就绪耗时 566 ms / 515 ms）均已通过。
+- GitHub Actions 公开仓库验证：`CI` 全量门禁与三平台 `Release` 打包预检（Windows MSI/NSIS、macOS Universal DMG 及双架构校验、Linux DEB/AppImage、扩展 ZIP、8 个 npm 离线包）均已全绿通过。
+- 已知说明：Linux AppImage 包含自足运行时依赖，体积约 86 MiB（高于 15 MB 初始目标）；macOS 与 Linux 安装包已完成 CI 构建与格式/双架构校验，真机交互验收待后续社区反馈补充。
 
-本地使用 Node.js 24、pnpm 11.7.0 和稳定版 Rust，按 [贡献指南](CONTRIBUTING.md) 验证。浏览器测试使用无头模式。本机原生测试只通过 `python apps/studio-desktop/scripts/windows-qa.py` 在独立非交互桌面运行，禁止切换桌面或抢占焦点。启动计时方法见[评测说明](scripts/benchmark/README.md)。
+## 后续维护注意
 
-## 下一步
-
-1. 发布前重新核对隐私审计、完整 CI、目标平台安装与运行。Linux AppImage 超过 15 MB 目标，需单独评估。
-2. 保留本地匿名 Git 身份。提交前检查作者和提交者元数据，文档只记录工程事实。不要导入旧历史、个人路径、真实录制数据或本机报告。
-3. T38 仍须用户授权正式发布。发布步骤与私有打包预检相互独立。
+1. 保留本地匿名 Git 身份（`ReBug Contributors <contributors@rebug.invalid>`）。提交前检查作者、提交者与标签元数据，文档仅记录工程事实，严禁引入个人路径、真实账号信息或真实录制数据。
+2. 如需启用 npm 公开包发布，先在 npmjs.org 为 8 个 `@rebug/*` 包配置 Trusted Publishing 及仓库 `release` 环境，再通过 `release.yml` 的受控手动分发执行。
 
 ## 接力记录
 
-- T38 准备阶段已从审核过的项目文件建立独立基线，移除旧历史引用。后续记录沿用 [AGENTS.md](AGENTS.md) 的任务规范。
+- T38 收官完成：建立干净独立仓库基线，确认旧仓库私有归档且未登录 404，经用户确认转为 Public，完成公开仓库 CI 与三平台打包全绿复验，更新 `v1.0.0` 正式文档并发布 GitHub Release。

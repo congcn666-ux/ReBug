@@ -2,9 +2,9 @@
 
 [English](README.md) · [参与开发](CONTRIBUTING.md) · [安全说明](SECURITY.md) · [更新记录](CHANGELOG.md)
 
-[![MIT 许可，BugBench 本地重放 240 次通过，1.0.0 开发版](docs/images/status.svg)](scripts/benchmark/README.md)
+[![MIT 许可，BugBench 本地重放 240 次通过，v1.0.0](docs/images/status.svg)](scripts/benchmark/README.md)
 
-**1.0.0 正在测试，尚未发布。** 目前请按下方步骤从源码试用。正式发布后，可在 GitHub Releases 下载桌面安装包和扩展 ZIP。
+**v1.0.0 已发布至 GitHub Releases**，提供 Windows、macOS 通用版、Linux 桌面安装包、Chrome / Firefox 扩展 ZIP 与子包归档；也可以按下方步骤从源码直接试用。
 
 搜索框里先输入“苹果”，再输入“苹果手机”。手机列表刚显示出来，就被迟到的水果列表覆盖了。截图能拍到错误结果，却很难告诉开发者怎么触发它。
 
@@ -34,7 +34,7 @@ node packages/cli/dist/cli.mjs studio examples/bugbench/fixtures/bb01.rebug --we
 
 缺陷版应返回 `REPRODUCED`，修复版连续验证五次后应返回 `FIXED`。把最后一条命令输出的一次性链接粘贴到自己的浏览器中，打开“竞态瀑布图”。请勿分享启动链接。结束时在各终端按 Ctrl+C。
 
-如果项目已安装 `@rebug/cli`，可运行 `npx --no-install rebug --help`。其中 `rebug` 是命令名。正式发布前请优先使用上面的源码命令，以免下载无关的同名包。
+如果项目已安装 `@rebug/cli`，可运行 `npx --no-install rebug --help`。其中 `rebug` 是命令名。在 `@rebug/cli` 正式上架 npm 之前，请使用上面的源码命令或 GitHub Releases 中的 `.tgz` 归档，以免下载无关的同名包。
 
 ### 试用桌面工作台
 
