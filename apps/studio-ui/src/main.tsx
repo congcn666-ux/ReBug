@@ -1,5 +1,5 @@
 import { createRoot } from 'react-dom/client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
 import { FilePlus2, Search, Sun, Moon, RefreshCw, PanelLeft, Settings } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { connect, type Client, type Detail } from './connection';
@@ -10,13 +10,62 @@ import { SettingsModal } from './components/SettingsModal';
 import { chooseRecording, watchRecordings } from './desktop';
 import { I18nProvider, getMessages, useI18n } from './i18n';
 
+// Key this boundary by recording so an old detail can never be paired with a new run ID.
+function Recording(props: Omit<ComponentProps<typeof Inspector>, 'detail'>) {
+  const { id, client } = props;
+  const { t } = useI18n();
+  const [attempt, setAttempt] = useState(0);
+  const [detail, setDetail] = useState<Detail>();
+  const [failure, setFailure] = useState<string>();
+  useEffect(() => {
+    let stale = false;
+    void client.detail(id).then(
+      (data) => {
+        if (!stale) setDetail(data);
+      },
+      (error: unknown) => {
+        if (!stale) setFailure(String(error instanceof Error ? error.message : error));
+      },
+    );
+    return () => {
+      stale = true;
+    };
+  }, [id, client, attempt]);
+
+  if (detail) return <Inspector {...props} detail={detail} />;
+  return (
+    <div className="empty">
+      {failure === undefined ? (
+        <h1 role="status">{t.empty.loading}</h1>
+      ) : (
+        <>
+          <h1>{t.empty.recordingFailed}</h1>
+          <p role="alert">{failure}</p>
+          <Button
+            data-testid="retry-detail"
+            onClick={() => {
+              setFailure(undefined);
+              setAttempt((n) => n + 1);
+            }}
+          >
+            <RefreshCw />
+            {t.empty.retry}
+          </Button>
+        </>
+      )}
+    </div>
+  );
+}
+
 function Workspace({ client }: { client: Client }) {
   const { t } = useI18n();
   const [light, setLight] = useState(localStorage.getItem('theme') === 'light');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [items, setItems] = useState<WorkspaceBundleEntry[]>([]);
   const [active, setActive] = useState(client.initialBundleId);
-  const [detail, setDetail] = useState<Detail>();
+  const listRequest = useRef(0);
+  const [listError, setListError] = useState<string>();
+  const [listing, setListing] = useState(true);
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
   const [drag, setDrag] = useState(false);
@@ -28,31 +77,28 @@ function Workspace({ client }: { client: Client }) {
   );
   const refresh = useCallback(
     async (preferred?: string) => {
-      const entries = await client.list();
-      setItems(entries);
-      setActive(
-        (old) => entries.find((item) => item.id === (preferred ?? old))?.id ?? entries[0]?.id,
-      );
+      const request = ++listRequest.current;
+      setListing(true);
+      setListError(undefined);
+      try {
+        const entries = await client.list();
+        if (request !== listRequest.current) return;
+        setItems(entries);
+        setActive(
+          (old) => entries.find((item) => item.id === (preferred ?? old))?.id ?? entries[0]?.id,
+        );
+      } catch (error) {
+        if (request === listRequest.current)
+          setListError(error instanceof Error ? error.message : String(error));
+      } finally {
+        if (request === listRequest.current) setListing(false);
+      }
     },
     [client],
   );
   useEffect(() => {
-    void refresh().catch(fail);
-  }, [refresh, fail]);
-  useEffect(() => {
-    setDetail(undefined);
-    let stale = false;
-    if (active)
-      void client
-        .detail(active)
-        .then((data) => {
-          if (!stale) setDetail(data);
-        })
-        .catch(fail);
-    return () => {
-      stale = true;
-    };
-  }, [active, client, fail]);
+    void refresh();
+  }, [refresh]);
   const importFiles = useCallback(
     async (files: File[]) => {
       setError('');
@@ -64,7 +110,7 @@ function Workspace({ client }: { client: Client }) {
       }
       if (latest) {
         setQuery('');
-        await refresh(latest).catch(fail);
+        await refresh(latest);
         if (window.innerWidth <= 760) setOpen(false);
       }
     },
@@ -162,7 +208,7 @@ function Workspace({ client }: { client: Client }) {
               variant="ghost"
               aria-label={t.sidebar.refreshWorkspace}
               data-testid="refresh-workspace"
-              onClick={() => void refresh().catch(fail)}
+              onClick={() => void refresh()}
             >
               <RefreshCw />
             </Button>
@@ -176,7 +222,7 @@ function Workspace({ client }: { client: Client }) {
               onChange={(e) => setQuery(e.target.value)}
             />
           </label>
-          <div className="entries">
+          <div className="entries" aria-busy={listing}>
             {filtered.map((item) => (
               <button
                 className="entry"
@@ -198,7 +244,7 @@ function Workspace({ client }: { client: Client }) {
                 </div>
               </button>
             ))}
-            {!filtered.length && (
+            {!filtered.length && !listing && listError === undefined && (
               <p data-testid="workspace-empty">
                 {query ? t.sidebar.noMatches : t.sidebar.emptyHint}
               </p>
@@ -211,6 +257,22 @@ function Workspace({ client }: { client: Client }) {
         </aside>
       )}
       <main>
+        {listError !== undefined && (
+          <div role="alert">
+            <span>
+              {t.empty.listFailed} {listError}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              data-testid="retry-list"
+              onClick={() => void refresh()}
+            >
+              <RefreshCw />
+              {t.empty.retry}
+            </Button>
+          </div>
+        )}
         {error && (
           <div role="alert">
             {error}
@@ -219,15 +281,12 @@ function Workspace({ client }: { client: Client }) {
             </Button>
           </div>
         )}
-        {detail ? (
-          <Inspector
-            key={active}
-            id={active!}
-            detail={detail}
-            client={client}
-            refresh={refresh}
-            fail={fail}
-          />
+        {active ? (
+          <Recording key={active} id={active} client={client} refresh={refresh} fail={fail} />
+        ) : listing ? (
+          <div className="empty" role="status">
+            {t.empty.loadingList}
+          </div>
         ) : (
           <div className="empty">
             <svg width="252" height="114" viewBox="0 0 252 114" fill="none" aria-hidden="true">
@@ -250,7 +309,7 @@ function Workspace({ client }: { client: Client }) {
               <circle cx="181" cy="80" r="6" fill="var(--warn)" />
               <circle cx="236" cy="32" r="6" fill="var(--primary)" />
             </svg>
-            <h1>{active ? t.empty.loading : t.empty.open}</h1>
+            <h1>{t.empty.open}</h1>
             <p>{t.empty.hint}</p>
             <Button data-testid="choose-file" onClick={choose}>
               <FilePlus2 />

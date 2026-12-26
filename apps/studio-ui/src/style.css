@@ -227,6 +227,9 @@ main {
   font-size: 20px;
 }
 [role='alert'] {
+  overflow-wrap: anywhere;
+  gap: 12px;
+  flex-wrap: wrap;
   color: var(--danger);
   background: var(--panel);
   padding: 12px 20px;

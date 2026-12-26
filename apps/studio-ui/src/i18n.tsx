@@ -55,6 +55,10 @@ const en = {
   },
   empty: {
     loading: 'Loading recording',
+    loadingList: 'Loading workspace',
+    listFailed: 'Could not refresh the workspace.',
+    recordingFailed: 'Could not open this recording',
+    retry: 'Try again',
     open: 'Open a recording',
     hint: 'Drop a .rebug file to inspect actions, network requests, and failures.',
     chooseFile: 'Choose file',
@@ -281,6 +285,10 @@ const zhCN: typeof en = {
   },
   empty: {
     loading: '正在加载复现包',
+    loadingList: '正在加载工作区',
+    listFailed: '刷新工作区失败。',
+    recordingFailed: '无法打开此复现包',
+    retry: '重试',
     open: '打开复现包',
     hint: '拖入 .rebug 文件，查看操作、请求和异常的发生顺序。',
     chooseFile: '选择文件',
