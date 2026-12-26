@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import { useCallback, useEffect, useRef, useState, type ComponentProps } from 'react';
-import { FilePlus2, Search, Sun, Moon, RefreshCw, PanelLeft, Settings } from 'lucide-react';
+import { FilePlus2, Sun, Moon, RefreshCw, PanelLeft, Settings } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { connect, type Client, type Detail } from './connection';
 import type { WorkspaceBundleEntry } from '@rebug/protocol';
@@ -10,6 +10,7 @@ import { ImportReport, useImports } from './components/Imports';
 import { SettingsModal } from './components/SettingsModal';
 import { chooseRecording, watchRecordings } from './desktop';
 import { I18nProvider, getMessages, useI18n } from './i18n';
+import { WorkspaceSidebar, narrowScreen, emptySearch } from './components/WorkspaceSidebar';
 import { useTheme } from './theme';
 
 // Key this boundary by recording so an old detail can never be paired with a new run ID.
@@ -68,10 +69,10 @@ function Workspace({ client }: { client: Client }) {
   const listRequest = useRef(0);
   const [listError, setListError] = useState<string>();
   const [listing, setListing] = useState(true);
-  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState(emptySearch);
   const [error, setError] = useState('');
   const [drag, setDrag] = useState(false);
-  const [open, setOpen] = useState(window.innerWidth > 760);
+  const [open, setOpen] = useState(!narrowScreen.matches);
   const picker = useRef<HTMLInputElement>(null);
   const fail = useCallback(
     (e: unknown) => setError(e instanceof Error ? e.message : String(e)),
@@ -104,7 +105,7 @@ function Workspace({ client }: { client: Client }) {
   const onImported = useCallback(
     async (latest: string) => {
       setError('');
-      setQuery('');
+      setSearch(emptySearch);
       await refresh(latest);
     },
     [refresh],
@@ -115,15 +116,12 @@ function Workspace({ client }: { client: Client }) {
   useEffect(() => {
     if (importing || report?.done) {
       main.current?.scrollTo(0, 0);
-      if (window.innerWidth <= 760) setOpen(false);
+      if (narrowScreen.matches) setOpen(false);
     }
   }, [importing, report?.total]);
   useEffect(() => watchRecordings(importFiles, fail), [importFiles, fail]);
   const choose = () => chooseRecording(() => picker.current?.click(), fail);
 
-  const filtered = items.filter((item) =>
-    (item.name + ' ' + item.siteOrigin).toLowerCase().includes(query.trim().toLowerCase()),
-  );
   return (
     <div
       className={'studio ' + (light ? 'light ' : '') + (open ? 'expanded' : '')}
@@ -156,7 +154,10 @@ function Workspace({ client }: { client: Client }) {
           size="icon"
           variant="ghost"
           aria-label={t.header.toggleWorkspace}
+          aria-keyshortcuts="Control+k Meta+k"
           data-testid="toggle-workspace"
+          aria-expanded={open}
+          aria-controls={open ? 'workspace' : undefined}
           onClick={() => setOpen(!open)}
         >
           <PanelLeft />
@@ -196,65 +197,22 @@ function Workspace({ client }: { client: Client }) {
           <Settings />
         </Button>
       </header>
-      {open && (
-        <aside>
-          <div className="flex items-center justify-between">
-            <h2>
-              {t.sidebar.workspace} <span>{items.length}</span>
-            </h2>
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label={t.sidebar.refreshWorkspace}
-              data-testid="refresh-workspace"
-              onClick={() => void refresh()}
-            >
-              <RefreshCw />
-            </Button>
-          </div>
-          <label className="search">
-            <Search size={15} />
-            <input
-              data-testid="workspace-search"
-              placeholder={t.sidebar.searchPlaceholder}
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-          </label>
-          <div className="entries" aria-busy={listing}>
-            {filtered.map((item) => (
-              <button
-                className="entry"
-                key={item.id}
-                aria-pressed={item.id === active}
-                onClick={() => {
-                  setActive(item.id);
-                  setError('');
-                  if (window.innerWidth <= 760) setOpen(false);
-                }}
-              >
-                <b>{item.name}</b>
-                <small>{item.siteOrigin}</small>
-                <div className="flex items-center justify-between">
-                  <span data-state={item.lastVerifyStatus}>
-                    {t.verifyLabels[item.lastVerifyStatus ?? 'unverified']}
-                  </span>
-                  <time>{new Date(item.addedAt).toLocaleDateString(t.localeTag)}</time>
-                </div>
-              </button>
-            ))}
-            {!filtered.length && !listing && listError === undefined && (
-              <p data-testid="workspace-empty">
-                {query ? t.sidebar.noMatches : t.sidebar.emptyHint}
-              </p>
-            )}
-          </div>
-          <button className="drop" data-testid="import-bundle" onClick={choose}>
-            <FilePlus2 size={17} />
-            {t.sidebar.importDrop}
-          </button>
-        </aside>
-      )}
+      <WorkspaceSidebar
+        open={open}
+        setOpen={setOpen}
+        items={items}
+        active={active}
+        select={(id) => {
+          setActive(id);
+          setError('');
+        }}
+        search={search}
+        changeSearch={setSearch}
+        choose={choose}
+        refresh={() => void refresh()}
+        listing={listing}
+        failed={listError !== undefined}
+      />
       <main ref={main}>
         <ImportReport report={report} dismiss={dismiss} />
         {listError !== undefined && (

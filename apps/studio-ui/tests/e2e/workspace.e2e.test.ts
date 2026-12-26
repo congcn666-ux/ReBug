@@ -32,6 +32,64 @@ async function openWorkspace(locale = 'en-US') {
   };
 }
 
+it('combines site and verification filters, clears them and selects a match by keyboard', async () => {
+  const { page, store, url, close } = await openWorkspace();
+  try {
+    const a = await store.importBundle(await packRebugBundle(buildBB01Fixture('https://a.test')));
+    const b = await store.importBundle(
+      await packRebugBundle(buildBB03Fixture('https://b.test', 10)),
+    );
+    const { run } = await store.startRun(a.id, 'verify');
+    await store.finishRun(run.id, { status: 'completed', verdict: 'FIXED' });
+    await page.goto(url);
+    await page.getByRole('heading', { name: b.name }).waitFor();
+    await page.getByTestId('toggle-workspace').click();
+    await page.keyboard.press('Control+k');
+    const search = page.getByTestId('workspace-search');
+    await search.waitFor();
+    expect(await search.evaluate((el) => el === document.activeElement)).toBe(true);
+    const filter = page.getByTestId('workspace-filter');
+    await filter.selectOption('fixed');
+    expect(await page.locator('.entry').count()).toBe(1);
+    await search.fill('B.TEST');
+    await page.getByTestId('workspace-empty').waitFor();
+    expect(await page.getByRole('heading', { name: b.name }).isVisible()).toBe(true);
+    await page.getByTestId('clear-filters').click();
+    expect(await filter.inputValue()).toBe('all');
+    expect(await search.inputValue()).toBe('');
+    expect(await page.locator('.entry').count()).toBe(2);
+    await page.keyboard.type('a.test');
+    await page.keyboard.press('Enter');
+    await page.getByRole('heading', { name: a.name }).waitFor();
+    await page.setViewportSize({ width: 360, height: 640 });
+    const toggle = page.getByTestId('toggle-workspace');
+    await search.waitFor({ state: 'detached' });
+    await toggle.click();
+    const dialog = page.getByRole('dialog', { name: 'Workspace' });
+    await dialog.waitFor();
+    await page.keyboard.press('Control+k');
+    await page.keyboard.press('Escape');
+    expect(await search.inputValue()).toBe('');
+    if (process.env.STUDIO_SHOTS)
+      await page.screenshot({ path: join(process.env.STUDIO_SHOTS, 'sidebar.png') });
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+    expect(await toggle.evaluate((el) => el === document.activeElement)).toBe(true);
+    await page.keyboard.press('Control+k');
+    await search.fill('b.test');
+    expect(await page.locator('.entry b').allTextContents()).toEqual([b.name]);
+    expect(await search.evaluate((el) => el === document.activeElement)).toBe(true);
+    await page.keyboard.press('Enter');
+    await dialog.waitFor({ state: 'detached' });
+    await page.getByRole('heading', { name: b.name }).waitFor();
+    await page.getByTestId('open-settings').click();
+    await page.keyboard.press('Control+k');
+    expect(await dialog.count()).toBe(0);
+  } finally {
+    await close();
+  }
+});
+
 it('supports arrow-key settings and follows system appearance across reloads', async () => {
   const { page, url, close } = await openWorkspace();
   try {
