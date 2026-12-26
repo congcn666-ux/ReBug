@@ -102,6 +102,47 @@ const extensionTest = it.skipIf(
   !process.env.CI && !process.env.REBUG_TEST_CHROMIUM && !existsSync(executablePath),
 );
 
+extensionTest('freezes capture when paused and takes a new checkpoint after clearing', async () => {
+  const { page, panel, tabId, enter, status, exported, close, url } = await launchRecorder();
+  const record = (recording: boolean) =>
+    rpc<TabStatusSummary>(panel, { type: 'set-recording', tabId, recording });
+  try {
+    await enter('before');
+    await expect.poll(status).toMatchObject({ actionCount: 1, networkCount: 1 });
+    expect((await record(false)).recording).toBe(false);
+    await enter('paused');
+    await page.evaluate(() => {
+      console.error('During pause');
+      history.replaceState({}, '', '/paused');
+    });
+    const frozen = await exported();
+    expect(frozen.actions.map((a) => a.value)).toEqual(['before']);
+    expect(frozen.network).toHaveLength(1);
+    expect(frozen.diagnostics).toHaveLength(0);
+    expect(frozen.checkpoints?.some((cp) => cp.url.endsWith('/paused'))).toBe(false);
+    expect((await record(true)).recording).toBe(true);
+    await enter('resumed');
+    await expect.poll(status).toMatchObject({ actionCount: 2, networkCount: 2, errorCount: 0 });
+    await page.evaluate(() => console.error('Immediately before clear'));
+    await expect.poll(status).toMatchObject({ errorCount: 1 });
+    const cleared = await rpc<TabStatusSummary>(panel, { type: 'clear-buffer', tabId });
+    expect(cleared).toMatchObject({
+      actionCount: 0,
+      networkCount: 0,
+      epochCount: 1,
+      errorCount: 0,
+    });
+    await enter('fresh');
+    await expect.poll(status).toMatchObject({ actionCount: 1, networkCount: 1 });
+    const fresh = await exported();
+    expect(fresh.snapshot.url).toBe(url + '/paused');
+    expect(fresh.actions.map((a) => a.value)).toEqual(['fresh']);
+    expect(fresh.screenshots['failure.png']).toBeUndefined();
+  } finally {
+    await close();
+  }
+});
+
 extensionTest(
   'starts a clean document after full navigation while retaining SPA actions',
   async () => {

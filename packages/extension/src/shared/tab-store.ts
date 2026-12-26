@@ -24,6 +24,7 @@ function isErrorDiagnostic({ kind }: DiagnosticEvent) {
 interface TabSessionState {
   tabId: number;
   documentKey?: string;
+  captureToken: object;
   recording: boolean;
   windowMs: number;
   buffer: EpochRingBuffer;
@@ -76,6 +77,7 @@ export class TabSessionManager {
     if (!state) {
       state = {
         tabId,
+        captureToken: {},
         recording: true,
         windowMs: this.defaultWindowMs,
         buffer: new EpochRingBuffer({ windowMs: this.defaultWindowMs }),
@@ -91,7 +93,20 @@ export class TabSessionManager {
 
   setRecording(tabId: number, recording: boolean): void {
     const state = this.getOrCreate(tabId);
+    if (state.recording === recording) return;
+    state.captureToken = {};
+    if (!recording) state.buffer.discardPendingRequests();
     state.recording = recording;
+  }
+
+  // Async screenshot and cookie reads must belong to the same uninterrupted capture.
+  captureToken(tabId: number): object | undefined {
+    const state = this.tabs.get(tabId);
+    return state?.recording ? state.captureToken : undefined;
+  }
+
+  errorCount(tabId: number): number {
+    return this.tabs.get(tabId)?.buffer.countDiagnostics(isErrorDiagnostic) ?? 0;
   }
 
   beginDocument(tabId: number, documentKey: string): boolean {
@@ -132,12 +147,12 @@ export class TabSessionManager {
 
   clearTab(tabId: number): void {
     const state = this.getOrCreate(tabId);
+    state.captureToken = {};
     state.buffer.clear();
     state.oracle = null;
     state.screenshots.clear();
-    if (state.latestCheckpoint) {
-      state.buffer.startNewEpoch(state.latestCheckpoint, 0);
-    }
+    state.latestCheckpoint = null;
+    state.extraCookies = [];
   }
 
   removeTab(tabId: number): void {
@@ -150,6 +165,7 @@ export class TabSessionManager {
    */
   ingestMessage(tabId: number, msg: BridgeToBgMessage): { isError: boolean } {
     const state = this.getOrCreate(tabId);
+    if (!state.recording) return { isError: false };
 
     if (msg.type === 'oracle-picked') {
       state.oracle = msg.oracle;
@@ -162,13 +178,7 @@ export class TabSessionManager {
 
     if (msg.type === 'checkpoint') {
       state.latestCheckpoint = msg.snapshot;
-      if (state.recording) {
-        state.buffer.startNewEpoch(msg.snapshot, msg.perfTime);
-      }
-      return { isError: false };
-    }
-
-    if (!state.recording) {
+      state.buffer.startNewEpoch(msg.snapshot, msg.perfTime);
       return { isError: false };
     }
 

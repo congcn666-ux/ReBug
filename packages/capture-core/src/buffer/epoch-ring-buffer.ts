@@ -272,6 +272,18 @@ export class EpochRingBuffer {
     };
   }
 
+  discardPendingRequests(): void {
+    this.inFlight.clear();
+  }
+
+  countDiagnostics(matches: (diagnostic: DiagnosticEvent) => boolean): number {
+    let count = 0;
+    for (const epoch of this.epochs) {
+      for (const diagnostic of epoch.diagnostics) if (matches(diagnostic)) count++;
+    }
+    return count;
+  }
+
   clear(): void {
     this.latestPerfTime = 0;
     this.epochs = [];

@@ -3,6 +3,61 @@ import { unpackRebugBundle } from '@rebug/protocol';
 import { TabSessionManager } from '../src/shared/tab-store.js';
 
 describe('@rebug/extension TabSessionManager', () => {
+  it('invalidates pending responses, cookies and screenshot writers across pause and clear', () => {
+    const manager = new TabSessionManager();
+    manager.beginDocument(1, 'fixture');
+    const initial = manager.captureToken(1);
+    manager.ingestMessage(1, {
+      type: 'net',
+      event: {
+        kind: 'net-start',
+        id: 'pending',
+        method: 'GET',
+        url: 'https://example.test',
+        resourceType: 'fetch',
+        requestHeaders: {},
+        startSeq: 1,
+        startPerfTime: 1,
+      },
+    });
+    expect(manager.getStatus(1).inFlightCount).toBe(1);
+    manager.setRecording(1, false);
+    expect(manager.captureToken(1)).toBeUndefined();
+    expect(manager.getStatus(1).inFlightCount).toBe(0);
+    manager.ingestMessage(1, {
+      type: 'oracle-picked',
+      oracle: { kind: 'console-error', pattern: 'not recorded' },
+    });
+    expect(manager.getStatus(1).oracle).toBeNull();
+    manager.setRecording(1, true);
+    const resumed = manager.captureToken(1);
+    expect(resumed).toBeDefined();
+    expect(resumed).not.toBe(initial);
+    manager.ingestMessage(1, {
+      type: 'net',
+      event: {
+        kind: 'net-end',
+        id: 'pending',
+        responseStatus: 200,
+        responseHeaders: {},
+        endSeq: 2,
+        endPerfTime: 5,
+      },
+    });
+    expect(manager.getStatus(1).networkCount).toBe(0);
+    manager.setExtraCookies(1, [
+      { name: 'test', value: 'sample', domain: 'example.test', path: '/' },
+    ]);
+    manager.addScreenshot(1, 'failure.png', new Uint8Array([1, 2, 3]));
+    manager.clearTab(1);
+    expect(manager.captureToken(1)).not.toBe(resumed);
+    const { bundle } = manager.buildSanitizedBundle(1);
+    expect(bundle.snapshot.cookies).toEqual([]);
+    expect(bundle.screenshots).toEqual({});
+    manager.removeTab(1);
+    expect(manager.captureToken(1)).toBeUndefined();
+  });
+
   it('counts only errors still in the retained window after resizing', () => {
     const manager = new TabSessionManager(120_000);
     for (const [i, perfTime] of [0, 20_000, 40_000, 60_000].entries()) {

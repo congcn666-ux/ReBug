@@ -43,10 +43,11 @@ export default defineContentScript({
     };
 
     // Emit initial checkpoint once DOM is ready (or immediately if already interactive)
-    const sendCheckpoint = () => {
+    const checkpoint = (): BridgeToBgMessage => {
       const snapshot = captureEnvironmentSnapshot(clock, window, document);
-      sendToBackground({ type: 'checkpoint', snapshot, perfTime: clock.perfNow() });
+      return { type: 'checkpoint', snapshot, perfTime: clock.perfNow() };
     };
+    const sendCheckpoint = () => sendToBackground(checkpoint());
 
     if (document.readyState === 'loading') {
       document.addEventListener('DOMContentLoaded', sendCheckpoint, { once: true });
@@ -90,7 +91,11 @@ export default defineContentScript({
     });
 
     // Listen for Element Picker start command from Popup/SidePanel via Background
-    browser.runtime.onMessage.addListener((msg: { type?: string }) => {
+    browser.runtime.onMessage.addListener((msg: { type?: string }, _sender, respond) => {
+      if (msg?.type === 'rebug:checkpoint') {
+        respond(checkpoint());
+        return;
+      }
       if (msg?.type === 'rebug:start-picker') {
         startElementPicker({
           onComplete: (oracle) => {

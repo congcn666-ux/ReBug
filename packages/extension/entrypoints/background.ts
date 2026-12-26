@@ -9,10 +9,24 @@ import { TabSessionManager, dataUrlToUint8Array } from '../src/shared/tab-store.
 export default defineBackground(() => {
   const manager = new TabSessionManager(60_000);
   const documents = new Map<number, object>();
+  const badges = new Map<number, number>();
+
+  async function checkpoint(tabId: number) {
+    const token = manager.captureToken(tabId);
+    if (!token) return;
+    try {
+      const snapshot = await browser.tabs.sendMessage(tabId, { type: 'rebug:checkpoint' });
+      if (token === manager.captureToken(tabId) && snapshot?.type === 'checkpoint')
+        manager.ingestMessage(tabId, snapshot);
+    } catch {
+      // A replacement document supplies its own checkpoint when the bridge starts.
+    }
+  }
 
   async function refreshTabCookies(tabId: number): Promise<void> {
     const current = documents.get(tabId);
-    if (!current) return;
+    const token = manager.captureToken(tabId);
+    if (!current || !token) return;
     try {
       const tab = await browser.tabs.get(tabId);
       if (!tab.url || !/^https?:\/\//.test(tab.url) || documents.get(tabId) !== current) return;
@@ -27,7 +41,8 @@ export default defineBackground(() => {
         sameSite:
           c.sameSite === 'strict' ? 'Strict' : c.sameSite === 'no_restriction' ? 'None' : 'Lax',
       }));
-      if (documents.get(tabId) === current) manager.setExtraCookies(tabId, mapped);
+      if (documents.get(tabId) === current && manager.captureToken(tabId) === token)
+        manager.setExtraCookies(tabId, mapped);
     } catch {
       // Ignore cookie permission errors on restricted chrome:// tabs
     }
@@ -35,16 +50,24 @@ export default defineBackground(() => {
 
   async function captureTabErrorScreenshot(tabId: number): Promise<void> {
     const current = documents.get(tabId);
-    if (!current) return;
+    const token = manager.captureToken(tabId);
+    if (!current || !token) return;
     try {
       const tab = await browser.tabs.get(tabId);
-      if (!tab.active || tab.windowId === undefined || documents.get(tabId) !== current) return;
+      if (
+        !tab.active ||
+        tab.windowId === undefined ||
+        documents.get(tabId) !== current ||
+        manager.captureToken(tabId) !== token
+      )
+        return;
       const dataUrl = await browser.tabs.captureVisibleTab(tab.windowId, { format: 'png' });
       const after = await browser.tabs.get(tabId);
       if (
         !after.active ||
         after.windowId !== tab.windowId ||
         after.url !== tab.url ||
+        manager.captureToken(tabId) !== token ||
         documents.get(tabId) !== current
       )
         return;
@@ -58,11 +81,13 @@ export default defineBackground(() => {
   }
 
   function updateErrorBadge(tabId: number): void {
-    const status = manager.getStatus(tabId);
-    const text = status.errorCount > 0 ? String(Math.min(status.errorCount, 99)) : '';
+    const errors = manager.errorCount(tabId);
+    if (badges.get(tabId) === errors) return;
+    badges.set(tabId, errors);
+    const text = errors > 0 ? String(Math.min(errors, 99)) : '';
     const action = browser.action ?? browser.browserAction;
     void action.setBadgeText({ tabId, text }).catch(() => {});
-    if (status.errorCount > 0) {
+    if (errors > 0) {
       void action.setBadgeBackgroundColor({ tabId, color: '#e11d48' }).catch(() => {});
     }
   }
@@ -83,10 +108,8 @@ export default defineBackground(() => {
     port.onMessage.addListener((msg: BridgeToBgMessage) => {
       if (documents.get(tabId) !== port) return;
       const { isError } = manager.ingestMessage(tabId, msg);
-      if (isError) {
-        updateErrorBadge(tabId);
-        void captureTabErrorScreenshot(tabId);
-      } else if (msg.type === 'oracle-picked') {
+      if (isError || badges.get(tabId)) updateErrorBadge(tabId);
+      if (isError || msg.type === 'oracle-picked') {
         void captureTabErrorScreenshot(tabId);
       }
     });
@@ -98,15 +121,19 @@ export default defineBackground(() => {
       switch (request.type) {
         case 'get-status':
           return manager.getStatus(request.tabId);
-        case 'set-recording':
+        case 'set-recording': {
+          const resume = request.recording && !manager.captureToken(request.tabId);
           manager.setRecording(request.tabId, request.recording);
+          if (resume) await checkpoint(request.tabId);
           return manager.getStatus(request.tabId);
+        }
         case 'set-window-ms':
           manager.setWindowMs(request.tabId, request.windowMs);
           updateErrorBadge(request.tabId);
           return manager.getStatus(request.tabId);
         case 'clear-buffer':
           manager.clearTab(request.tabId);
+          await checkpoint(request.tabId);
           updateErrorBadge(request.tabId);
           return manager.getStatus(request.tabId);
         case 'set-oracle':
@@ -152,6 +179,7 @@ export default defineBackground(() => {
   });
 
   browser.tabs.onRemoved.addListener((tabId) => {
+    badges.delete(tabId);
     documents.delete(tabId);
     manager.removeTab(tabId);
   });
