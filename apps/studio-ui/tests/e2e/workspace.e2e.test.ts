@@ -32,6 +32,73 @@ async function openWorkspace(locale = 'en-US') {
   };
 }
 
+it('supports arrow-key settings and follows system appearance across reloads', async () => {
+  const { page, url, close } = await openWorkspace();
+  try {
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.goto(url);
+    const open = page.getByTestId('open-settings');
+    const dialog = page.getByRole('dialog');
+    await open.click();
+    await dialog.waitFor();
+    await page.keyboard.press('Tab');
+    expect(
+      await page.getByTestId('lang-system').evaluate((el) => el === document.activeElement),
+    ).toBe(true);
+    await page.keyboard.press('ArrowLeft');
+    await page.getByRole('dialog', { name: '设置' }).waitFor();
+    expect(await page.getByTestId('lang-zh-CN').isChecked()).toBe(true);
+    await page.keyboard.press('Tab');
+    expect(await page.getByTestId('theme-dark').isChecked()).toBe(true);
+    await page.keyboard.press('ArrowLeft');
+    await page.locator('.studio.light').waitFor();
+    expect(await page.getByTestId('theme-system').isChecked()).toBe(true);
+    await page.keyboard.press('Escape');
+    await dialog.waitFor({ state: 'detached' });
+    expect(await open.evaluate((el) => el === document.activeElement)).toBe(true);
+    await page.reload();
+    await page.locator('.studio.light').waitFor();
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.locator('.studio:not(.light)').waitFor();
+    await page.getByTestId('toggle-theme').click();
+    await page.locator('.studio.light').waitFor();
+    await open.click();
+    expect(await page.getByTestId('theme-light').isChecked()).toBe(true);
+  } finally {
+    await close();
+  }
+});
+
+it('keeps settings usable without persistent storage on a short narrow screen', async () => {
+  const { page, url, close } = await openWorkspace();
+  try {
+    await page.setViewportSize({ width: 320, height: 420 });
+    await page.addInitScript(() => {
+      Object.defineProperty(window, 'localStorage', {
+        get() {
+          throw new DOMException('Unavailable', 'SecurityError');
+        },
+      });
+    });
+    await page.goto(url);
+    await page.getByTestId('open-settings').click();
+    await page.getByTestId('lang-zh-CN').click();
+    await page.getByTestId('theme-light').click();
+    await page.locator('.studio.light').waitFor();
+    const dialog = page.getByRole('dialog', { name: '设置' });
+    expect(await dialog.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await dialog.evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true);
+    if (process.env.STUDIO_SHOTS)
+      await page.screenshot({ path: join(process.env.STUDIO_SHOTS, 'settings-small.png') });
+    await page.keyboard.press('Escape');
+    await page.getByTestId('toggle-theme').click();
+    await page.locator('.studio:not(.light)').waitFor();
+    expect(await page.getByTestId('choose-file').innerText()).toContain('选择文件');
+  } finally {
+    await close();
+  }
+});
+
 it('imports past broken files and keeps the current recording when every file fails', async () => {
   const { store, page, url, close } = await openWorkspace();
   try {

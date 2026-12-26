@@ -10,6 +10,7 @@ import { ImportReport, useImports } from './components/Imports';
 import { SettingsModal } from './components/SettingsModal';
 import { chooseRecording, watchRecordings } from './desktop';
 import { I18nProvider, getMessages, useI18n } from './i18n';
+import { useTheme } from './theme';
 
 // Key this boundary by recording so an old detail can never be paired with a new run ID.
 function Recording(props: Omit<ComponentProps<typeof Inspector>, 'detail'>) {
@@ -60,7 +61,7 @@ function Recording(props: Omit<ComponentProps<typeof Inspector>, 'detail'>) {
 
 function Workspace({ client }: { client: Client }) {
   const { t } = useI18n();
-  const [light, setLight] = useState(localStorage.getItem('theme') === 'light');
+  const { light, theme, setTheme } = useTheme();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [items, setItems] = useState<WorkspaceBundleEntry[]>([]);
   const [active, setActive] = useState(client.initialBundleId);
@@ -181,10 +182,7 @@ function Workspace({ client }: { client: Client }) {
           size="icon"
           aria-label={t.header.toggleTheme}
           data-testid="toggle-theme"
-          onClick={() => {
-            localStorage.setItem('theme', light ? 'dark' : 'light');
-            setLight(!light);
-          }}
+          onClick={() => setTheme(light ? 'dark' : 'light')}
         >
           {light ? <Moon /> : <Sun />}
         </Button>
@@ -325,7 +323,8 @@ function Workspace({ client }: { client: Client }) {
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
         light={light}
-        setLight={setLight}
+        theme={theme}
+        setTheme={setTheme}
         port={client.port}
       />
     </div>

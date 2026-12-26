@@ -346,11 +346,27 @@ main {
 }
 .segmented {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
-.segmented button {
-  padding: 8px 10px;
+.segmented label {
+  position: relative;
+}
+.segmented input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.segmented span {
+  display: grid;
+  place-items: center;
+  min-height: 38px;
+  height: 100%;
+  padding: 6px 3px;
+  overflow-wrap: anywhere;
   border-radius: 7px;
   border: 1px solid var(--line);
   background: var(--bg);
@@ -359,11 +375,15 @@ main {
   font-weight: 500;
   text-align: center;
 }
-.segmented button:hover {
+.segmented label:hover span {
   border-color: var(--primary);
   color: var(--fg);
 }
-.segmented button.active {
+.segmented input:focus-visible + span {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.segmented input:checked + span {
   border-color: var(--primary);
   background: color-mix(in srgb, var(--primary) 15%, var(--bg));
   color: var(--fg);
@@ -377,6 +397,8 @@ main {
 }
 .settingsAbout dl > div {
   display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
   justify-content: space-between;
   align-items: center;
   padding: 6px 10px;
@@ -386,4 +408,21 @@ main {
 }
 .settingsAbout dt {
   color: var(--sub);
+}
+@media (max-height: 500px) {
+  .settingsHeader {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    padding: 6px 14px;
+    background: var(--panel);
+  }
+  .settingsBody {
+    padding: 10px 14px;
+    gap: 10px;
+  }
+  .settingsGroup,
+  .settingsAbout dl {
+    gap: 4px;
+  }
 }
