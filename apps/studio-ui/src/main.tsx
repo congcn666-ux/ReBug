@@ -12,6 +12,7 @@ import { chooseRecording, watchRecordings } from './desktop';
 import { I18nProvider, getMessages, useI18n } from './i18n';
 import { WorkspaceSidebar, narrowScreen, emptySearch } from './components/WorkspaceSidebar';
 import { useTheme } from './theme';
+import { useRuns } from './runs';
 
 // Key this boundary by recording so an old detail can never be paired with a new run ID.
 function Recording(props: Omit<ComponentProps<typeof Inspector>, 'detail'>) {
@@ -102,6 +103,7 @@ function Workspace({ client }: { client: Client }) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  const runs = useRuns(client, refresh);
   const onImported = useCallback(
     async (latest: string) => {
       setError('');
@@ -198,6 +200,7 @@ function Workspace({ client }: { client: Client }) {
         </Button>
       </header>
       <WorkspaceSidebar
+        sessions={runs.sessions}
         open={open}
         setOpen={setOpen}
         items={items}
@@ -240,7 +243,14 @@ function Workspace({ client }: { client: Client }) {
           </div>
         )}
         {active ? (
-          <Recording key={active} id={active} client={client} refresh={refresh} fail={fail} />
+          <Recording
+            key={active}
+            id={active}
+            client={client}
+            refresh={refresh}
+            fail={fail}
+            runs={runs}
+          />
         ) : listing ? (
           <div className="empty" role="status">
             {t.empty.loadingList}

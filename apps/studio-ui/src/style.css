@@ -200,6 +200,12 @@ h2 span {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+.entry .runningBadge {
+  display: inline-block;
+  color: var(--primary);
+  font-size: 12px;
+  margin-left: 6px;
+}
 .entry small {
   display: block;
   color: var(--sub);

@@ -2,7 +2,6 @@ import { hc } from 'hono/client';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import type { AppType, EngineEvent, RunInput, RunKind } from '@rebug/server';
 import type { RebugBundle, WorkspaceBundleEntry } from '@rebug/protocol';
-import { useEffect, useRef, useState } from 'react';
 import { getMessages } from './i18n';
 
 export type Detail = Omit<RebugBundle, 'screenshots'> & { screenshots: Record<string, string> };
@@ -110,102 +109,91 @@ export async function connect() {
 }
 export type Client = Awaited<ReturnType<typeof connect>>;
 
-type StreamStatus = 'connected' | 'reconnecting' | 'disconnected';
+export type StreamStatus = 'connected' | 'reconnecting' | 'disconnected';
 
-export function useRunEvents(
+export function watchRun(
   client: Client,
-  id: string | undefined,
+  runId: string,
   receive: (event: EngineEvent) => void,
+  setStatus: (status: StreamStatus) => void,
+  markIncomplete: () => void,
 ) {
-  const callback = useRef(receive);
-  useEffect(() => {
-    callback.current = receive;
-  });
-  const [status, setStatus] = useState<StreamStatus>('connected');
-  const [incomplete, setIncomplete] = useState(false);
-  const retry = useRef<() => void>(() => {});
+  let cursor = 0;
+  let attempts = 0;
+  let stopped = false;
+  let socket: WebSocket | undefined;
+  let timer: number | undefined;
 
-  useEffect(() => {
+  function finish(event: EngineEvent) {
+    stopped = true;
+    socket?.close();
     setStatus('connected');
-    if (!id) return;
-    const runId = id;
-    setIncomplete(false);
-    let cursor = 0;
-    let attempts = 0;
-    let stopped = false;
-    let socket: WebSocket | undefined;
-    let timer: number | undefined;
+    receive(event);
+  }
 
-    function finish(event: EngineEvent) {
-      stopped = true;
-      socket?.close();
-      setStatus('connected');
-      callback.current(event);
+  async function recover() {
+    if (stopped) return;
+    setStatus('reconnecting');
+    if (attempts < 3) {
+      timer = window.setTimeout(subscribe, 250 * 2 ** attempts++);
+      return;
     }
-
-    async function recover() {
+    // The server can evict a finished stream. Only a saved result can settle
+    // this run when its last message was missed.
+    try {
+      const summary = await client.summary(runId);
       if (stopped) return;
-      setStatus('reconnecting');
-      if (attempts < 3) {
-        timer = window.setTimeout(subscribe, 250 * 2 ** attempts++);
+      if (summary.status !== 'running') {
+        markIncomplete();
+        finish({ type: 'finished', summary });
         return;
       }
-      // The server can evict a finished stream. Only a saved result can settle
-      // this run when its last message was missed.
-      try {
-        const summary = await client.summary(runId);
-        if (stopped) return;
-        if (summary.status !== 'running') {
-          setIncomplete(true);
-          finish({ type: 'finished', summary });
-          return;
-        }
-      } catch {
-        // Keep the run active until a retry can verify its state.
-      }
-      if (!stopped) setStatus('disconnected');
+    } catch {
+      // Keep the run active until a retry can verify its state.
     }
+    if (!stopped) setStatus('disconnected');
+  }
 
-    function subscribe() {
-      if (stopped) return;
-      try {
-        socket = client.socket(runId, cursor);
-      } catch {
-        void recover();
-        return;
-      }
-      socket.onopen = () => {
-        if (!stopped) setStatus('connected');
-      };
-      socket.onmessage = (message) => {
-        if (stopped) return;
-        const { sequence, event } = JSON.parse(message.data) as {
-          sequence: number;
-          event: EngineEvent;
-        };
-        if (sequence <= cursor) return;
-        if (sequence !== cursor + 1) setIncomplete(true);
-        cursor = sequence;
-        attempts = 0;
-        if (event.type === 'finished') finish(event);
-        else callback.current(event);
-      };
-      socket.onclose = () => void recover();
+  function subscribe() {
+    if (stopped) return;
+    try {
+      socket = client.socket(runId, cursor);
+    } catch {
+      void recover();
+      return;
     }
-
-    retry.current = () => {
-      if (stopped || attempts < 3 || socket?.readyState === WebSocket.OPEN) return;
-      attempts = 0;
-      setStatus('reconnecting');
-      subscribe();
+    socket.onopen = () => {
+      if (!stopped) setStatus('connected');
     };
+    socket.onmessage = (message) => {
+      if (stopped) return;
+      const { sequence, event } = JSON.parse(message.data) as {
+        sequence: number;
+        event: EngineEvent;
+      };
+      if (sequence <= cursor) return;
+      if (sequence !== cursor + 1) markIncomplete();
+      cursor = sequence;
+      attempts = 0;
+      if (event.type === 'finished') finish(event);
+      else receive(event);
+    };
+    socket.onclose = () => void recover();
+  }
+
+  const reconnect = () => {
+    if (stopped || attempts < 3 || socket?.readyState === WebSocket.OPEN) return;
+    attempts = 0;
+    setStatus('reconnecting');
     subscribe();
-    return () => {
+  };
+  subscribe();
+  return {
+    reconnect,
+    dispose() {
       stopped = true;
       window.clearTimeout(timer);
       socket?.close();
-    };
-  }, [client, id]);
-
-  return { status, incomplete, reconnect: () => retry.current() };
+    },
+  };
 }

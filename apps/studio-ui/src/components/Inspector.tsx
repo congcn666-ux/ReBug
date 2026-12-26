@@ -1,15 +1,16 @@
 import * as Tabs from '@radix-ui/react-tabs';
 import { useState } from 'react';
 import { Play, Scissors, Code2, ShieldCheck, Globe } from 'lucide-react';
-import type { EngineEvent, RunKind, RunInput } from '@rebug/server';
-import { type Client, type Detail, useRunEvents } from '../connection';
+import type { RunKind, RunInput } from '@rebug/server';
+import type { Client, Detail } from '../connection';
+import { useSession, type WorkspaceRuns } from '../runs';
 import { Overview } from './Overview';
 import { Waterfall } from './waterfall/Waterfall';
 import { Button } from './ui/button';
 import './inspector.css';
 import { CodePanel } from './codegen/CodePanel';
 import { Audit } from './privacy/Audit';
-import { Runner } from './runner/Runner';
+import { Runner, useRunOptions } from './runner/Runner';
 import { Reduction } from './minimizer/Reduction';
 import { useI18n } from '../i18n';
 
@@ -18,43 +19,28 @@ export function Inspector({
   detail,
   client,
   refresh,
+  runs,
   fail,
 }: {
   id: string;
   detail: Detail;
   client: Client;
+  runs: WorkspaceRuns;
   refresh: (id?: string) => Promise<void>;
   fail: (error: unknown) => void;
 }) {
   const { t } = useI18n();
-  const [tab, setTab] = useState('overview');
-  const [kind, setKind] = useState<RunKind>('replay');
-  const [target, setTarget] = useState('');
-  const [runId, setRunId] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const [events, setEvents] = useState<EngineEvent[]>([]);
-
-  const stream = useRunEvents(client, runId, (event) => {
-    setEvents((prev) => [...prev, event]);
-    if (event.type === 'finished') {
-      setRunId(undefined);
-      setBusy(false);
-      void refresh().catch(fail);
-    }
-  });
-  const options = { bundleId: id, target: target.trim() || undefined };
-  async function start(extra: Partial<RunInput>) {
-    setEvents([]);
-    setBusy(true);
-    try {
-      setRunId((await client.start(kind, { ...options, ...extra })).runId);
-    } catch (error) {
-      setBusy(false);
-      fail(error);
-    }
+  const session = runs.sessions.get(id);
+  const options = useRunOptions(session?.input);
+  const [tab, setTab] = useState(session ? 'run' : 'overview');
+  const [kind, setKind] = useState<RunKind>(session?.kind ?? 'replay');
+  const [target, setTarget] = useState(session?.input.target ?? '');
+  const stream = useSession(session?.kind === kind ? session : undefined);
+  const { busy, runId, events } = stream;
+  function start(extra: Partial<RunInput>) {
+    runs.start(kind, { ...extra, bundleId: id, target: target.trim() || undefined });
   }
   function configure(next: RunKind) {
-    if (kind !== next) setEvents([]);
     setKind(next);
     setTab('run');
   }
@@ -124,11 +110,12 @@ export function Inspector({
           <Waterfall detail={detail} />
         </Tabs.Content>
         <Tabs.Content value="run">
+          {stream.error && <div role="alert">{stream.error}</div>}
           {stream.status === 'reconnecting' && <p role="status">{t.inspector.reconnecting}</p>}
           {stream.status === 'disconnected' && (
             <div role="alert">
               {t.inspector.streamDisconnected}
-              <Button variant="outline" data-testid="retry-stream" onClick={stream.reconnect}>
+              <Button variant="outline" data-testid="retry-stream" onClick={session?.reconnect}>
                 {t.empty.reconnect}
               </Button>
             </div>
@@ -158,7 +145,9 @@ export function Inspector({
             setTarget={setTarget}
             events={events}
             start={start}
-            cancel={() => runId && void client.cancel(runId).catch(fail)}
+            options={options}
+            cancelling={stream.cancelling}
+            cancel={() => void session?.cancel()}
           />
         </Tabs.Content>
         <Tabs.Content value="privacy">

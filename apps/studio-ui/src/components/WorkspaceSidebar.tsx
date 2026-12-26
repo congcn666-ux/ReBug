@@ -3,6 +3,7 @@ import { FilePlus2, ListFilter, Search, RefreshCw, X } from 'lucide-react';
 import type { WorkspaceBundleEntry } from '@rebug/protocol';
 import { useI18n } from '../i18n';
 import { Button } from './ui/button';
+import type { WorkspaceRuns } from '../runs';
 
 export const narrowScreen = window.matchMedia('(max-width: 760px)');
 
@@ -10,6 +11,7 @@ type Filter = NonNullable<WorkspaceBundleEntry['lastVerifyStatus']> | 'all';
 export const emptySearch = { query: '', filter: 'all' as Filter };
 
 interface SidebarProps {
+  sessions: WorkspaceRuns['sessions'];
   open: boolean;
   setOpen: (open: boolean) => void;
   items: WorkspaceBundleEntry[];
@@ -24,6 +26,7 @@ interface SidebarProps {
 }
 
 export function WorkspaceSidebar({
+  sessions,
   open,
   setOpen,
   items,
@@ -204,6 +207,11 @@ export function WorkspaceSidebar({
             onClick={() => pick(item.id)}
           >
             <b>{item.name}</b>
+            {sessions.get(item.id)?.snapshot().busy && (
+              <span className="runningBadge" data-testid="running-badge">
+                {t.runner.running}
+              </span>
+            )}
             <small>{item.siteOrigin}</small>
             <div className="flex items-center justify-between">
               <span data-state={item.lastVerifyStatus}>

@@ -26,7 +26,9 @@ it('compares the buggy and fixed BB-01 runs through Studio controls and screensh
     });
     expect(original.status).toBe('REPRODUCED');
     bundle.screenshots['failure.png'] = original.screenshotBytes!;
-    await store.importBundle(await packRebugBundle(bundle));
+    const archive = await packRebugBundle(bundle);
+    await store.importBundle(archive, 'Other recording');
+    await store.importBundle(archive, 'Active recording');
     const page = await browser.newPage({ viewport: { width: 1360, height: 1050 } });
     page.setDefaultTimeout(13000);
     const errors: string[] = [];
@@ -50,6 +52,11 @@ it('compares the buggy and fixed BB-01 runs through Studio controls and screensh
     await page.getByTestId('run-target').fill(target.url + '?mode=buggy');
     await page.getByTestId('run-speed').selectOption('2');
     await page.getByTestId('run-mode').selectOption('live');
+    await page.getByTestId('tab-overview').click();
+    expect(await page.getByTestId('run-target').isVisible()).toBe(false);
+    await page.getByTestId('tab-run').click();
+    expect(await page.getByTestId('run-mode').inputValue()).toBe('live');
+    expect(await page.getByTestId('run-speed').inputValue()).toBe('2');
     await page.getByTestId('run-start').click();
     await page.locator('[data-result=REPRODUCED]').waitFor();
     const cursors = await page.evaluate(() => (window as Window & { cursors?: string[] }).cursors);
@@ -89,8 +96,23 @@ it('compares the buggy and fixed BB-01 runs through Studio controls and screensh
         path: join(process.env.STUDIO_SHOTS, 'verified.png'),
         fullPage: true,
       });
+    await page.getByTestId('run-count').fill('8');
     await page.getByTestId('run-start').click();
+    await page.getByTestId('running-badge').waitFor();
+    await page.getByRole('button', { name: /Other recording/ }).click();
+    await page.getByTestId('action-replay').click();
+    expect(await page.getByTestId('run-target').inputValue()).toBe('');
+    expect(await page.getByTestId('run-start').isEnabled()).toBe(true);
+    await page.getByRole('button', { name: /Active recording/ }).click();
+    await page.getByTestId('run-cancel').waitFor();
+    expect(await page.getByTestId('run-count').inputValue()).toBe('8');
+    expect(await page.getByTestId('run-target').inputValue()).toBe(target.url + '?mode=fixed');
     await page.getByTestId('run-cancel').click();
+    await page.locator('[data-result=cancelled]').waitFor();
+    expect(await page.getByTestId('running-badge').count()).toBe(0);
+    await page.getByRole('button', { name: /Other recording/ }).click();
+    await page.getByTestId('tab-overview').waitFor();
+    await page.getByRole('button', { name: /Active recording/ }).click();
     await page.locator('[data-result=cancelled]').waitFor();
     // An unreachable engine must not unlock Start. A manual retry should
     // resume this run even when it finished during the interruption.
