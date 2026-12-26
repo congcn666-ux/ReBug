@@ -34,22 +34,14 @@ export function Inspector({
   const [busy, setBusy] = useState(false);
   const [events, setEvents] = useState<EngineEvent[]>([]);
 
-  useRunEvents(
-    client,
-    runId,
-    (event) => {
-      setEvents((prev) => [...prev, event]);
-      if (event.type === 'finished') {
-        setRunId(undefined);
-        setBusy(false);
-        void refresh().catch(fail);
-      }
-    },
-    () => {
+  const stream = useRunEvents(client, runId, (event) => {
+    setEvents((prev) => [...prev, event]);
+    if (event.type === 'finished') {
+      setRunId(undefined);
       setBusy(false);
-      fail(t.inspector.streamDisconnected);
-    },
-  );
+      void refresh().catch(fail);
+    }
+  });
   const options = { bundleId: id, target: target.trim() || undefined };
   async function start(extra: Partial<RunInput>) {
     setEvents([]);
@@ -91,11 +83,7 @@ export function Inspector({
             <Scissors />
             {t.inspector.minimize}
           </Button>
-          <Button
-            variant="outline"
-            data-testid="action-codegen"
-            onClick={() => setTab('code')}
-          >
+          <Button variant="outline" data-testid="action-codegen" onClick={() => setTab('code')}>
             <Code2 />
             {t.inspector.generateCode}
           </Button>
@@ -136,6 +124,20 @@ export function Inspector({
           <Waterfall detail={detail} />
         </Tabs.Content>
         <Tabs.Content value="run">
+          {stream.status === 'reconnecting' && <p role="status">{t.inspector.reconnecting}</p>}
+          {stream.status === 'disconnected' && (
+            <div role="alert">
+              {t.inspector.streamDisconnected}
+              <Button variant="outline" data-testid="retry-stream" onClick={stream.reconnect}>
+                {t.empty.reconnect}
+              </Button>
+            </div>
+          )}
+          {stream.incomplete && events.length > 0 && (
+            <p role="status" data-testid="partial-log">
+              {t.inspector.partialLog}
+            </p>
+          )}
           {kind === 'minimize' && (
             <Reduction
               client={client}

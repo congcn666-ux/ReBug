@@ -93,7 +93,9 @@ const en = {
     enginePort: 'Local Engine Port',
   },
   inspector: {
-    streamDisconnected: 'Event stream disconnected. Check the local engine.',
+    streamDisconnected: 'Connection lost. The run may still be active. Check the local engine and reconnect.',
+    reconnecting: 'Reconnecting to the current run…',
+    partialLog: 'Some events are missing. The log and round history may be incomplete.',
     replay: 'Replay',
     minimize: 'Minimize',
     generateCode: 'Generate Test',
@@ -338,7 +340,9 @@ const zhCN: typeof en = {
     enginePort: '本地引擎端口',
   },
   inspector: {
-    streamDisconnected: '事件流连接已断开，请检查本地引擎。',
+    streamDisconnected: '连接中断，任务可能仍在运行。请检查本地引擎并重新连接。',
+    reconnecting: '正在重新连接当前任务…',
+    partialLog: '部分事件缺失，运行日志和轮次记录可能不完整。',
     replay: '重放',
     minimize: '约简',
     generateCode: '生成代码',

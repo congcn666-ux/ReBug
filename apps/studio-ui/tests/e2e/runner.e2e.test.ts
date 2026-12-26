@@ -31,6 +31,20 @@ it('compares the buggy and fixed BB-01 runs through Studio controls and screensh
     page.setDefaultTimeout(13000);
     const errors: string[] = [];
     page.on('pageerror', (error) => errors.push(error.message));
+    await page.addInitScript(() => {
+      // Interrupt exactly once after a real event. Record only the cursor, never the launch token.
+      const cursors: string[] = [];
+      Object.assign(window, { cursors });
+      window.WebSocket = class extends WebSocket {
+        constructor(url: string | URL, protocols?: string | string[]) {
+          super(url, protocols);
+          cursors.push(new URL(url).searchParams.get('after') ?? '');
+          if (cursors.length === 1) {
+            this.addEventListener('message', () => this.close(), { once: true });
+          }
+        }
+      };
+    });
     await page.goto(engine.studioUrl!);
     await page.getByTestId('action-replay').click();
     await page.getByTestId('run-target').fill(target.url + '?mode=buggy');
@@ -38,7 +52,16 @@ it('compares the buggy and fixed BB-01 runs through Studio controls and screensh
     await page.getByTestId('run-mode').selectOption('live');
     await page.getByTestId('run-start').click();
     await page.locator('[data-result=REPRODUCED]').waitFor();
-    expect(await page.locator('[role=log] [data-barrier="request-fulfilled"]').count()).toBeGreaterThan(0);
+    const cursors = await page.evaluate(() => (window as Window & { cursors?: string[] }).cursors);
+    expect(cursors).toHaveLength(2);
+    expect(cursors?.[0]).toBe('0');
+    expect(Number(cursors?.[1])).toBeGreaterThan(0);
+    expect(await page.locator('[role=log] .replay-started').count()).toBe(1);
+    expect(await page.locator('[role=log] .action-done').count()).toBe(2);
+    expect(await page.getByTestId('partial-log').count()).toBe(0);
+    expect(
+      await page.locator('[role=log] [data-barrier="request-fulfilled"]').count(),
+    ).toBeGreaterThan(0);
     await page.getByTestId('run-target').fill(target.url + '?mode=fixed');
     await page.getByTestId('run-start').click();
     await page.locator('[data-result=NOT_REPRODUCED]').waitFor();
@@ -69,6 +92,49 @@ it('compares the buggy and fixed BB-01 runs through Studio controls and screensh
     await page.getByTestId('run-start').click();
     await page.getByTestId('run-cancel').click();
     await page.locator('[data-result=cancelled]').waitFor();
+    // An unreachable engine must not unlock Start. A manual retry should
+    // resume this run even when it finished during the interruption.
+    await page.route('**/api/runs/*/summary', (route) => route.abort(), { times: 1 });
+    await page.evaluate(() => {
+      let failures = 4;
+      window.WebSocket = class extends WebSocket {
+        constructor(url: string | URL, protocols?: string | string[]) {
+          if (failures-- > 0) throw new Error('Connection unavailable');
+          super(url, protocols);
+        }
+      };
+    });
+    await page.getByTestId('action-replay').click();
+    await page.getByTestId('run-start').click();
+    await page.getByTestId('retry-stream').waitFor();
+    expect(await page.getByTestId('run-start').count()).toBe(0);
+    expect(await page.getByTestId('run-cancel').isEnabled()).toBe(true);
+    await page.getByTestId('retry-stream').click();
+    await page.locator('[data-result=NOT_REPRODUCED]').waitFor();
+    expect(await page.getByTestId('partial-log').count()).toBe(0);
+    expect(await page.locator('[role=log] .finished').count()).toBe(1);
+    // Lose the final message and all reconnect attempts. The durable summary
+    // should settle the run, with a warning that the log is incomplete.
+    await page.evaluate(() => {
+      let interrupted = false;
+      window.WebSocket = class extends WebSocket {
+        constructor(url: string | URL, protocols?: string | string[]) {
+          if (interrupted) throw new Error('Test connection unavailable');
+          super(url, protocols);
+          this.addEventListener('message', (message) => {
+            if (JSON.parse(message.data).event.type !== 'finished') return;
+            interrupted = true;
+            message.stopImmediatePropagation();
+            this.close();
+          });
+        }
+      };
+    });
+    await page.getByTestId('action-replay').click();
+    await page.getByTestId('run-start').click();
+    await page.getByTestId('partial-log').waitFor();
+    await page.locator('[data-result=NOT_REPRODUCED]').waitFor();
+    expect(await page.locator('[role=log] .finished').count()).toBe(1);
     expect(errors).toEqual([]);
   } finally {
     await browser.close();
