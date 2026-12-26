@@ -14,11 +14,19 @@ import type {
 const extension = resolve('packages/extension/.output/chrome-mv3');
 const executablePath = process.env.REBUG_TEST_CHROMIUM || chromium.executablePath();
 
-async function rpc<T>(panel: Page, request: UiToBgRequest) {
-  return panel.evaluate(async (message) => {
-    const api = (globalThis as typeof globalThis & { chrome: typeof browser }).chrome;
-    return api.runtime.sendMessage(message);
-  }, request) as Promise<T>;
+async function rpc<T>(panel: Page, request: UiToBgRequest & { documentKey?: string }): Promise<T> {
+  const documentKey =
+    request.type === 'get-status'
+      ? undefined
+      : (await rpc<TabStatusSummary>(panel, { type: 'get-status', tabId: request.tabId }))
+          .documentKey;
+  return panel.evaluate(
+    async (message) => {
+      const api = (globalThis as typeof globalThis & { chrome: typeof browser }).chrome;
+      return api.runtime.sendMessage(message);
+    },
+    { documentKey, ...request },
+  ) as Promise<T>;
 }
 
 async function launchRecorder(locale = 'en-US') {
@@ -53,15 +61,26 @@ async function launchRecorder(locale = 'en-US') {
     expect(errors).toEqual([]);
   }
   try {
-    server.listen(0, '127.0.0.1');
-    await once(server, 'listening');
-    const address = server.address();
-    if (!address || typeof address === 'string') throw new Error('Expected a local HTTP listener');
-    const url = 'http://127.0.0.1:' + address.port;
     const worker = context.serviceWorkers()[0] ?? (await context.waitForEvent('serviceworker'));
     const extensionUrl = 'chrome-extension://' + new URL(worker.url()).host;
     const page = context.pages()[0] ?? (await context.newPage());
-    await page.goto(url);
+    let url: string;
+    for (let attempt = 0; ; attempt++) {
+      server.listen(0, '127.0.0.1');
+      await once(server, 'listening');
+      const address = server.address();
+      if (!address || typeof address === 'string')
+        throw new Error('Expected a local HTTP listener');
+      url = 'http://127.0.0.1:' + address.port;
+      try {
+        await page.goto(url);
+        break;
+      } catch (error) {
+        // Some Windows dynamic port ranges overlap Chromium's restricted ports.
+        if (attempt >= 4 || !String(error).includes('ERR_UNSAFE_PORT')) throw error;
+        await new Promise<void>((done) => server.close(() => done()));
+      }
+    }
     const panel = await context.newPage();
     await panel.setViewportSize({ width: 380, height: 600 });
     await panel.goto(extensionUrl + '/popup.html');
@@ -100,6 +119,57 @@ async function launchRecorder(locale = 'en-US') {
 // Branded browsers may refuse unpacked extensions. CI installs full Chromium.
 const extensionTest = it.skipIf(
   !process.env.CI && !process.env.REBUG_TEST_CHROMIUM && !existsSync(executablePath),
+);
+
+extensionTest(
+  'isolates drafts and redaction previews and recovers after an unsupported tab',
+  async () => {
+    const { page, panel, tabId, url, status, enter, close } = await launchRecorder();
+    try {
+      await enter('first');
+      const title = panel.getByRole('textbox').nth(0);
+      const keys = panel.getByRole('textbox').nth(1);
+      const preview = panel.getByRole('button', { name: /Preview/ });
+      const result = panel.getByText(/items redacted locally/);
+      await title.fill('First draft');
+      await keys.fill('sku');
+      await preview.click();
+      await result.waitFor();
+      await keys.fill('orderId');
+      await result.waitFor({ state: 'hidden' });
+      await preview.click();
+      await result.waitFor();
+      await enter('updated');
+      await result.waitFor({ state: 'hidden' });
+      await preview.click();
+      await result.waitFor();
+
+      const other = await page.context().newPage();
+      await other.bringToFront();
+      await panel.getByRole('alert').waitFor();
+      expect(await title.count()).toBe(0);
+      expect(await rpc(panel, { type: 'clear-buffer', tabId })).toEqual({
+        ok: false,
+        code: 'changed',
+      });
+      expect((await status()).actionCount).toBe(2);
+
+      await other.goto(url + '/another');
+      expect(await title.inputValue()).toBe('');
+      expect(await keys.inputValue()).toBe('');
+      expect(await result.count()).toBe(0);
+      await title.fill('Second draft');
+      await keys.fill('product');
+      await other.reload();
+      await expect.poll(() => title.inputValue(), { timeout: 8000 }).toBe('');
+      expect(await keys.inputValue()).toBe('');
+      await page.bringToFront();
+      await panel.getByRole('button', { name: 'Pause', exact: true }).click();
+      await expect.poll(status).toMatchObject({ recording: false, actionCount: 2 });
+    } finally {
+      await close();
+    }
+  },
 );
 
 extensionTest('freezes capture when paused and takes a new checkpoint after clearing', async () => {
@@ -146,7 +216,7 @@ extensionTest('freezes capture when paused and takes a new checkpoint after clea
 extensionTest(
   'starts a clean document after full navigation while retaining SPA actions',
   async () => {
-    const { page, enter, exported, status, close, url } = await launchRecorder();
+    const { page, panel, tabId, enter, exported, status, close, url } = await launchRecorder();
     try {
       await enter('first');
       await page.evaluate(() => {
@@ -154,6 +224,7 @@ extensionTest(
         history.pushState({}, '', '/route');
       });
       await expect.poll(status).toMatchObject({ actionCount: 2, networkCount: 1, errorCount: 1 });
+      const { documentKey } = await status();
       const before = await exported();
       expect(before.actions.map((a) => a.type)).toEqual(['input', 'navigate']);
       expect(new Set(before.actions.map((a) => a.id)).size).toBe(2);
@@ -161,7 +232,15 @@ extensionTest(
       await expect
         .poll(status)
         .toMatchObject({ actionCount: 0, networkCount: 0, errorCount: 0, epochCount: 1 });
+      expect((await status()).documentKey).not.toBe(documentKey);
       await enter('second');
+      expect(
+        await rpc(panel, {
+          type: 'clear-buffer',
+          tabId,
+          documentKey,
+        }),
+      ).toEqual({ ok: false, code: 'changed' });
       await expect.poll(status).toMatchObject({ actionCount: 1, networkCount: 1 });
       const after = await exported();
       expect(after.snapshot.url).toBe(url + '/second');

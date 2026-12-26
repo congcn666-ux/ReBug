@@ -40,7 +40,18 @@ export type UiToBgRequest =
   | { type: 'export-bundle'; tabId: number; title?: string; privacy?: PrivacySanitizerOptions }
   | { type: 'start-picker'; tabId: number };
 
+export type RecorderRequest =
+  | Extract<UiToBgRequest, { type: 'get-status' }>
+  | (Exclude<UiToBgRequest, { type: 'get-status' }> & { documentKey: string });
+
+export interface RecorderFailure {
+  ok: false;
+  code: 'unavailable' | 'changed' | 'failed';
+}
+
 export interface TabStatusSummary {
+  documentKey: string;
+  revision: number;
   tabId: number;
   recording: boolean;
   windowMs: number;
@@ -56,6 +67,7 @@ export interface TabStatusSummary {
 }
 
 export interface PrivacyPreviewResponse {
+  revision: number;
   ok: true;
   report: PrivacyReport;
   previewDiffs: SanitizePreviewDiff[];

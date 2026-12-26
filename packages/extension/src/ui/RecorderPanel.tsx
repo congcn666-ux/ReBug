@@ -1,10 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
-import type {
-  ExportBundleResponse,
-  PrivacyPreviewResponse,
-  TabStatusSummary,
-  UiToBgRequest,
-} from '../shared/messages.js';
+import { useLayoutEffect, useState } from 'react';
+import type { ExportBundleResponse, PrivacyPreviewResponse } from '../shared/messages.js';
+import { useRecorder } from './useRecorder.js';
 import {
   readExtLanguagePref,
   resolveExtLocale,
@@ -16,6 +12,11 @@ import {
 const STRINGS: Record<
   ExtLocale,
   {
+    unavailable: string;
+    failed: string;
+    changed: string;
+    connecting: string;
+    retry: string;
     subtitle: string;
     recording: string;
     paused: string;
@@ -47,6 +48,12 @@ const STRINGS: Record<
   }
 > = {
   en: {
+    unavailable:
+      'Recorder unavailable. Open a regular web page or reload it after installing ReBug.',
+    failed: 'Operation failed. Try again.',
+    changed: 'The page changed. Check the current recording.',
+    connecting: 'Connecting…',
+    retry: 'Retry',
     subtitle: 'Ring Buffer Recorder',
     recording: 'Recording',
     paused: 'Paused',
@@ -77,6 +84,11 @@ const STRINGS: Record<
     langAuto: 'Auto',
   },
   'zh-CN': {
+    unavailable: '此页面无法录制。请打开普通网页，安装扩展后请刷新网页。',
+    failed: '操作失败，请重试。',
+    changed: '页面已切换，请核对当前录制。',
+    connecting: '正在连接…',
+    retry: '重试',
     subtitle: '现场环形录制器',
     recording: '录制中',
     paused: '已暂停',
@@ -125,40 +137,30 @@ function downloadBase64File(base64: string, filename: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-async function getActiveTabId(): Promise<number | null> {
-  const tabs = await browser.tabs.query({ active: true, currentWindow: true });
-  return tabs[0]?.id ?? null;
-}
-
-async function sendRpc<T>(req: UiToBgRequest): Promise<T> {
-  return (await browser.runtime.sendMessage(req)) as T;
-}
-
 export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
   const [langPref, setLangPref] = useState<ExtLanguagePref>(() => readExtLanguagePref());
   const locale = resolveExtLocale(langPref);
   const t = STRINGS[locale];
-  const [tabId, setTabId] = useState<number | null>(null);
-  const [status, setStatus] = useState<TabStatusSummary | null>(null);
+  const { status, run, busy, error, refresh } = useRecorder();
+  const tabId = status?.tabId;
   const [title, setTitle] = useState('');
   const [whitelistText, setWhitelistText] = useState('');
   const [preview, setPreview] = useState<PrivacyPreviewResponse | null>(null);
-  const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string>('');
 
-  const refresh = useCallback(async () => {
-    const id = await getActiveTabId();
-    setTabId(id);
-    if (id === null) return;
-    const res = await sendRpc<TabStatusSummary>({ type: 'get-status', tabId: id });
-    setStatus(res);
-  }, []);
+  useLayoutEffect(() => {
+    setTitle('');
+    setWhitelistText('');
+    setToast('');
+    setPreview(null);
+  }, [tabId, status?.documentKey]);
 
-  useEffect(() => {
-    void refresh();
-    const timer = setInterval(() => void refresh(), 1500);
-    return () => clearInterval(timer);
-  }, [refresh]);
+  useLayoutEffect(() => {
+    if (preview && preview.revision !== status?.revision) {
+      setPreview(null);
+      setToast('');
+    }
+  }, [preview, status?.revision]);
 
   const parsePrivacyOptions = () => {
     const whitelistKeys = whitelistText
@@ -168,76 +170,70 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
     return whitelistKeys.length > 0 ? { whitelistKeys } : undefined;
   };
 
-  const toggleRecording = async () => {
-    if (tabId === null || !status) return;
-    const next = await sendRpc<TabStatusSummary>({
-      type: 'set-recording',
-      tabId,
-      recording: !status.recording,
+  const toggleRecording = () =>
+    status &&
+    run(
+      {
+        type: 'set-recording',
+        tabId: status.tabId,
+        recording: !status.recording,
+      },
+      () => setToast(''),
+    );
+
+  const changeWindowMs = (windowMs: number) =>
+    status &&
+    run(
+      {
+        type: 'set-window-ms',
+        tabId: status.tabId,
+        windowMs,
+      },
+      () => setToast(''),
+    );
+
+  const clearBuffer = () =>
+    status &&
+    run({ type: 'clear-buffer', tabId: status.tabId }, () => {
+      setPreview(null);
+      setToast(t.clearedToast);
     });
-    setStatus(next);
-  };
 
-  const changeWindowMs = async (ms: number) => {
-    if (tabId === null) return;
-    const next = await sendRpc<TabStatusSummary>({
-      type: 'set-window-ms',
-      tabId,
-      windowMs: ms,
+  const launchPicker = () =>
+    status &&
+    run({ type: 'start-picker', tabId: status.tabId }, () => {
+      if (mode === 'popup') window.close();
+      else setToast(t.pickToast);
     });
-    setStatus(next);
-  };
 
-  const clearBuffer = async () => {
-    if (tabId === null) return;
-    const next = await sendRpc<TabStatusSummary>({ type: 'clear-buffer', tabId });
-    setStatus(next);
-    setPreview(null);
-    setToast(t.clearedToast);
-  };
-
-  const launchPicker = async () => {
-    if (tabId === null) return;
-    await sendRpc({ type: 'start-picker', tabId });
-    if (mode === 'popup') {
-      window.close();
-    } else {
-      setToast(t.pickToast);
-    }
-  };
-
-  const runPreview = async () => {
-    if (tabId === null) return;
-    setBusy(true);
-    try {
-      const res = await sendRpc<PrivacyPreviewResponse>({
+  const runPreview = () =>
+    status &&
+    run<PrivacyPreviewResponse>(
+      {
         type: 'preview-privacy',
-        tabId,
+        tabId: status.tabId,
         privacy: parsePrivacyOptions(),
-      });
-      setPreview(res);
-      setToast(t.previewToast(res.report.totalReplacements));
-    } finally {
-      setBusy(false);
-    }
-  };
+      },
+      (res) => {
+        setPreview(res);
+        setToast(t.previewToast(res.report.totalReplacements));
+      },
+    );
 
-  const runExport = async () => {
-    if (tabId === null) return;
-    setBusy(true);
-    try {
-      const res = await sendRpc<ExportBundleResponse>({
+  const runExport = () =>
+    status &&
+    run<ExportBundleResponse>(
+      {
         type: 'export-bundle',
-        tabId,
+        tabId: status.tabId,
         title: title.trim() || undefined,
         privacy: parsePrivacyOptions(),
-      });
-      downloadBase64File(res.base64, res.filename);
-      setToast(t.exportToast(res.filename, (res.byteLength / 1024).toFixed(1)));
-    } finally {
-      setBusy(false);
-    }
-  };
+      },
+      (res) => {
+        downloadBase64File(res.base64, res.filename);
+        setToast(t.exportToast(res.filename, (res.byteLength / 1024).toFixed(1)));
+      },
+    );
 
   const containerClass =
     mode === 'popup'
@@ -278,183 +274,205 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
                 status?.recording ? 'bg-emerald-400' : 'bg-slate-500'
               }`}
             />
-            {status?.recording ? t.recording : t.paused}
+            {!status ? '—' : status.recording ? t.recording : t.paused}
           </span>
         </div>
       </header>
 
-      {/* Controls */}
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={toggleRecording}
-          className="flex-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-700"
-        >
-          {status?.recording ? t.pause : t.resume}
-        </button>
-        <select
-          aria-label={t.bufferAria}
-          value={status?.windowMs ?? 60_000}
-          onChange={(e) => void changeWindowMs(Number(e.target.value))}
-          className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200"
-        >
-          {WINDOW_SECONDS.map((sec) => (
-            <option key={sec} value={sec * 1000}>
-              {t.bufferOpt(sec)}
-            </option>
-          ))}
-        </select>
-        <button
-          type="button"
-          onClick={clearBuffer}
-          className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
-        >
-          {t.clear}
-        </button>
-      </div>
-
-      {/* Live Metrics */}
-      <div className="grid grid-cols-4 gap-2 text-center">
-        <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2">
-          <div className="text-base font-bold font-mono text-white">{status?.actionCount ?? 0}</div>
-          <div className="text-[11px] text-slate-400">{t.actions}</div>
-        </div>
-        <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2">
-          <div className="text-base font-bold font-mono text-sky-400">
-            {status?.networkCount ?? 0}
-          </div>
-          <div className="text-[11px] text-slate-400">{t.network}</div>
-        </div>
-        <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2">
-          <div className="text-base font-bold font-mono text-rose-400">
-            {status?.errorCount ?? 0}
-          </div>
-          <div className="text-[11px] text-slate-400">{t.errors}</div>
-        </div>
-        <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2">
-          <div className="text-base font-bold font-mono text-slate-300">
-            {status?.epochCount ?? 0}
-          </div>
-          <div className="text-[11px] text-slate-400">{t.checkpoints}</div>
-        </div>
-      </div>
-
-      {/* Bug Oracle Picker */}
-      <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3 space-y-2">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-slate-300">{t.oracleHeading}</span>
-          {status?.oracle && (
-            <span className="rounded bg-amber-950 px-2 py-0.5 text-[10px] font-mono text-amber-300">
-              {status.oracle.kind}
-            </span>
+      {error && (
+        <div role="alert" className="text-sm text-amber-200">
+          {t[error]}{' '}
+          {!status && (
+            <button type="button" className="underline" onClick={refresh}>
+              {t.retry}
+            </button>
           )}
         </div>
-        <button
-          type="button"
-          onClick={launchPicker}
-          className="w-full rounded-lg border border-sky-600/60 bg-sky-950/50 px-3 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-900/50"
-        >
-          {t.pickBtn}
-        </button>
-      </div>
+      )}
+      {!status && !error && <div role="status">{t.connecting}</div>}
+      {status && (
+        <fieldset disabled={busy} className="min-w-0 space-y-3">
+          {/* Controls */}
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleRecording}
+              className="flex-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-700"
+            >
+              {status?.recording ? t.pause : t.resume}
+            </button>
+            <select
+              aria-label={t.bufferAria}
+              value={status?.windowMs ?? 60_000}
+              onChange={(e) => void changeWindowMs(Number(e.target.value))}
+              className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200"
+            >
+              {WINDOW_SECONDS.map((sec) => (
+                <option key={sec} value={sec * 1000}>
+                  {t.bufferOpt(sec)}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={clearBuffer}
+              className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
+            >
+              {t.clear}
+            </button>
+          </div>
 
-      {/* Export & Local Privacy Audit */}
-      <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3 space-y-2.5">
-        <div className="text-xs font-medium text-slate-300">{t.exportHeading}</div>
-        <input
-          type="text"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder={t.titlePlaceholder}
-          className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder-slate-500"
-        />
-        <input
-          type="text"
-          value={whitelistText}
-          onChange={(e) => setWhitelistText(e.target.value)}
-          placeholder={t.whitelistPlaceholder}
-          className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder-slate-500"
-        />
-        <div className="flex gap-2">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={runPreview}
-            className="flex-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
-          >
-            {t.previewBtn}
-          </button>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={runExport}
-            className="flex-1 rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
-          >
-            {t.exportBtn}
-          </button>
-        </div>
+          {/* Live Metrics */}
+          <div className="grid grid-cols-4 gap-2 text-center">
+            <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2">
+              <div className="text-base font-bold font-mono text-white">
+                {status?.actionCount ?? 0}
+              </div>
+              <div className="text-[11px] text-slate-400">{t.actions}</div>
+            </div>
+            <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2">
+              <div className="text-base font-bold font-mono text-sky-400">
+                {status?.networkCount ?? 0}
+              </div>
+              <div className="text-[11px] text-slate-400">{t.network}</div>
+            </div>
+            <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2">
+              <div className="text-base font-bold font-mono text-rose-400">
+                {status?.errorCount ?? 0}
+              </div>
+              <div className="text-[11px] text-slate-400">{t.errors}</div>
+            </div>
+            <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2">
+              <div className="text-base font-bold font-mono text-slate-300">
+                {status?.epochCount ?? 0}
+              </div>
+              <div className="text-[11px] text-slate-400">{t.checkpoints}</div>
+            </div>
+          </div>
 
-        {preview && (
-          <div className="mt-2 rounded-md border border-slate-800 bg-slate-950 p-2.5 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
-              <span className="text-emerald-400">
-                {t.redactedCount(preview.report.totalReplacements)}
-              </span>
-              {preview.inversionCount > 0 && (
-                <span className="rounded bg-rose-950 px-1.5 py-0.5 text-rose-300">
-                  {t.inversionsCount(preview.inversionCount)}
+          {/* Bug Oracle Picker */}
+          <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-300">{t.oracleHeading}</span>
+              {status?.oracle && (
+                <span className="rounded bg-amber-950 px-2 py-0.5 text-[10px] font-mono text-amber-300">
+                  {status.oracle.kind}
                 </span>
               )}
             </div>
-            <div className="flex flex-wrap gap-1">
-              {Object.entries(preview.report.hitsByCategory).map(([cat, count]) => (
-                <span
-                  key={cat}
-                  className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-300"
-                >
-                  {cat}: {count}
-                </span>
-              ))}
+            <button
+              type="button"
+              disabled={!status.recording}
+              onClick={launchPicker}
+              className="w-full rounded-lg border border-sky-600/60 bg-sky-950/50 px-3 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-900/50"
+            >
+              {t.pickBtn}
+            </button>
+          </div>
+
+          {/* Export & Local Privacy Audit */}
+          <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3 space-y-2.5">
+            <div className="text-xs font-medium text-slate-300">{t.exportHeading}</div>
+            <input
+              type="text"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={t.titlePlaceholder}
+              className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder-slate-500"
+            />
+            <input
+              type="text"
+              value={whitelistText}
+              onChange={(e) => {
+                setWhitelistText(e.target.value);
+                setPreview(null);
+                setToast('');
+              }}
+              placeholder={t.whitelistPlaceholder}
+              className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder-slate-500"
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={runPreview}
+                className="flex-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
+              >
+                {t.previewBtn}
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={runExport}
+                className="flex-1 rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
+              >
+                {t.exportBtn}
+              </button>
             </div>
-            {preview.previewDiffs.length > 0 && (
-              <ul className="max-h-28 space-y-1 overflow-y-auto text-[10px] font-mono text-slate-400">
-                {preview.previewDiffs.slice(0, 12).map((d, idx) => (
-                  <li key={idx} className="truncate">
-                    <span className="text-slate-500">{d.fieldPath}</span>:{' '}
-                    <span className="text-rose-300">{d.beforePreview}</span> →{' '}
-                    <span className="text-emerald-300">{d.afterValue}</span>
+
+            {preview && (
+              <div className="mt-2 rounded-md border border-slate-800 bg-slate-950 p-2.5 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
+                  <span className="text-emerald-400">
+                    {t.redactedCount(preview.report.totalReplacements)}
+                  </span>
+                  {preview.inversionCount > 0 && (
+                    <span className="rounded bg-rose-950 px-1.5 py-0.5 text-rose-300">
+                      {t.inversionsCount(preview.inversionCount)}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {Object.entries(preview.report.hitsByCategory).map(([cat, count]) => (
+                    <span
+                      key={cat}
+                      className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-300"
+                    >
+                      {cat}: {count}
+                    </span>
+                  ))}
+                </div>
+                {preview.previewDiffs.length > 0 && (
+                  <ul className="max-h-28 space-y-1 overflow-y-auto text-[10px] font-mono text-slate-400">
+                    {preview.previewDiffs.slice(0, 12).map((d, idx) => (
+                      <li key={idx} className="truncate">
+                        <span className="text-slate-500">{d.fieldPath}</span>:{' '}
+                        <span className="text-rose-300">{d.beforePreview}</span> →{' '}
+                        <span className="text-emerald-300">{d.afterValue}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* Live Feed for SidePanel */}
+          {mode === 'sidepanel' && status && (
+            <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3 space-y-2">
+              <div className="text-xs font-medium text-slate-300">{t.recentFeed}</div>
+              <ul className="max-h-56 space-y-1 overflow-y-auto text-[11px] font-mono text-slate-400">
+                {status.recentDiagnostics.map((d) => (
+                  <li key={d.id} className="text-rose-300">
+                    [#{d.seq} {d.kind}] {d.message}
+                  </li>
+                ))}
+                {status.recentActions.map((a) => (
+                  <li key={a.id}>
+                    [#{a.seq} {a.type}] {a.locator?.testId ?? a.locator?.cssSelector ?? a.url}
+                    {a.value ? ` = "${a.value}"` : ''}
                   </li>
                 ))}
               </ul>
-            )}
-          </div>
-        )}
-      </div>
+            </div>
+          )}
 
-      {/* Live Feed for SidePanel */}
-      {mode === 'sidepanel' && status && (
-        <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3 space-y-2">
-          <div className="text-xs font-medium text-slate-300">{t.recentFeed}</div>
-          <ul className="max-h-56 space-y-1 overflow-y-auto text-[11px] font-mono text-slate-400">
-            {status.recentDiagnostics.map((d) => (
-              <li key={d.id} className="text-rose-300">
-                [#{d.seq} {d.kind}] {d.message}
-              </li>
-            ))}
-            {status.recentActions.map((a) => (
-              <li key={a.id}>
-                [#{a.seq} {a.type}] {a.locator?.testId ?? a.locator?.cssSelector ?? a.url}
-                {a.value ? ` = "${a.value}"` : ''}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {toast && (
-        <div className="rounded-md border border-sky-800/60 bg-sky-950/60 px-3 py-1.5 text-xs text-sky-200">
-          {toast}
-        </div>
+          {toast && !error && (
+            <div className="rounded-md border border-sky-800/60 bg-sky-950/60 px-3 py-1.5 text-xs text-sky-200">
+              {toast}
+            </div>
+          )}
+        </fieldset>
       )}
     </div>
   );

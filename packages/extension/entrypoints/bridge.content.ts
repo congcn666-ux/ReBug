@@ -91,18 +91,27 @@ export default defineContentScript({
     });
 
     // Listen for Element Picker start command from Popup/SidePanel via Background
-    browser.runtime.onMessage.addListener((msg: { type?: string }, _sender, respond) => {
-      if (msg?.type === 'rebug:checkpoint') {
-        respond(checkpoint());
-        return;
-      }
-      if (msg?.type === 'rebug:start-picker') {
-        startElementPicker({
-          onComplete: (oracle) => {
-            sendToBackground({ type: 'oracle-picked', oracle });
-          },
-        });
-      }
-    });
+    browser.runtime.onMessage.addListener(
+      (msg: { type?: string; documentKey?: string }, _sender, respond) => {
+        if (msg?.type === 'rebug:identify') {
+          if (!port) sendCheckpoint();
+          respond({ documentKey });
+          return;
+        }
+        if (msg?.documentKey !== documentKey) return;
+        if (msg?.type === 'rebug:checkpoint') {
+          respond(checkpoint());
+          return;
+        }
+        if (msg?.type === 'rebug:start-picker') {
+          startElementPicker({
+            onComplete: (oracle) => {
+              sendToBackground({ type: 'oracle-picked', oracle });
+            },
+          });
+          respond({ ok: true });
+        }
+      },
+    );
   },
 });

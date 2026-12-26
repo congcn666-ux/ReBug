@@ -24,6 +24,7 @@ function isErrorDiagnostic({ kind }: DiagnosticEvent) {
 interface TabSessionState {
   tabId: number;
   documentKey?: string;
+  revision: number;
   captureToken: object;
   recording: boolean;
   windowMs: number;
@@ -78,6 +79,7 @@ export class TabSessionManager {
       state = {
         tabId,
         captureToken: {},
+        revision: 0,
         recording: true,
         windowMs: this.defaultWindowMs,
         buffer: new EpochRingBuffer({ windowMs: this.defaultWindowMs }),
@@ -94,6 +96,7 @@ export class TabSessionManager {
   setRecording(tabId: number, recording: boolean): void {
     const state = this.getOrCreate(tabId);
     if (state.recording === recording) return;
+    state.revision++;
     state.captureToken = {};
     if (!recording) state.buffer.discardPendingRequests();
     state.recording = recording;
@@ -103,6 +106,14 @@ export class TabSessionManager {
   captureToken(tabId: number): object | undefined {
     const state = this.tabs.get(tabId);
     return state?.recording ? state.captureToken : undefined;
+  }
+
+  documentKey(tabId: number): string | undefined {
+    return this.tabs.get(tabId)?.documentKey;
+  }
+
+  revision(tabId: number): number {
+    return this.tabs.get(tabId)?.revision ?? 0;
   }
 
   errorCount(tabId: number): number {
@@ -127,6 +138,7 @@ export class TabSessionManager {
     const clamped = Math.max(15_000, Math.min(300_000, windowMs));
     const state = this.getOrCreate(tabId);
     state.buffer.setWindowMs(clamped);
+    state.revision++;
     state.windowMs = clamped;
   }
 
@@ -137,17 +149,20 @@ export class TabSessionManager {
 
   setOracle(tabId: number, oracle: BugOracle): void {
     const state = this.getOrCreate(tabId);
+    state.revision++;
     state.oracle = oracle;
   }
 
   addScreenshot(tabId: number, name: string, bytes: Uint8Array): void {
     const state = this.getOrCreate(tabId);
+    state.revision++;
     state.screenshots.set(name, new Uint8Array(bytes));
   }
 
   clearTab(tabId: number): void {
     const state = this.getOrCreate(tabId);
     state.captureToken = {};
+    state.revision++;
     state.buffer.clear();
     state.oracle = null;
     state.screenshots.clear();
@@ -167,6 +182,7 @@ export class TabSessionManager {
     const state = this.getOrCreate(tabId);
     if (!state.recording) return { isError: false };
 
+    state.revision++;
     if (msg.type === 'oracle-picked') {
       state.oracle = msg.oracle;
       if (msg.screenshotDataUrl) {
@@ -220,6 +236,8 @@ export class TabSessionManager {
     const data = orderRecording(state.buffer.getSnapshotData());
     return {
       tabId,
+      documentKey: state.documentKey ?? '',
+      revision: state.revision,
       recording: state.recording,
       windowMs: state.windowMs,
       actionCount: data.actions.length,

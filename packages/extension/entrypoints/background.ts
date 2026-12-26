@@ -2,7 +2,8 @@ import type { CookieRecord } from '@rebug/protocol';
 import {
   REBUG_PORT_NAME,
   type BridgeToBgMessage,
-  type UiToBgRequest,
+  type RecorderRequest,
+  type RecorderFailure,
 } from '../src/shared/messages.js';
 import { TabSessionManager, dataUrlToUint8Array } from '../src/shared/tab-store.js';
 
@@ -15,7 +16,10 @@ export default defineBackground(() => {
     const token = manager.captureToken(tabId);
     if (!token) return;
     try {
-      const snapshot = await browser.tabs.sendMessage(tabId, { type: 'rebug:checkpoint' });
+      const snapshot = await browser.tabs.sendMessage(tabId, {
+        type: 'rebug:checkpoint',
+        documentKey: manager.documentKey(tabId),
+      });
       if (token === manager.captureToken(tabId) && snapshot?.type === 'checkpoint')
         manager.ingestMessage(tabId, snapshot);
     } catch {
@@ -116,8 +120,29 @@ export default defineBackground(() => {
   });
 
   // Popup / SidePanel RPC handler
-  browser.runtime.onMessage.addListener((request: UiToBgRequest, _sender, sendResponse) => {
+  browser.runtime.onMessage.addListener((request: RecorderRequest, _sender, sendResponse) => {
+    const failure = (code: RecorderFailure['code']): RecorderFailure => ({ ok: false, code });
     const handle = async () => {
+      const { tabId } = request;
+      // A tab can keep its ID through several navigations. Confirm the document
+      // in the top frame, including after an idle service worker reconnect.
+      let key: string | undefined;
+      try {
+        const identity = await browser.tabs.sendMessage(
+          tabId,
+          { type: 'rebug:identify' },
+          { frameId: 0 },
+        );
+        key = identity?.documentKey;
+      } catch {
+        return failure('unavailable');
+      }
+      const current = () => documents.has(tabId) && manager.documentKey(tabId) === key;
+      if (!key || !current()) return failure('unavailable');
+      if (request.type !== 'get-status') {
+        const tab = await browser.tabs.get(tabId);
+        if (!tab.active || !current() || request.documentKey !== key) return failure('changed');
+      }
       switch (request.type) {
         case 'get-status':
           return manager.getStatus(request.tabId);
@@ -125,6 +150,7 @@ export default defineBackground(() => {
           const resume = request.recording && !manager.captureToken(request.tabId);
           manager.setRecording(request.tabId, request.recording);
           if (resume) await checkpoint(request.tabId);
+          if (!current()) return failure('changed');
           return manager.getStatus(request.tabId);
         }
         case 'set-window-ms':
@@ -134,6 +160,7 @@ export default defineBackground(() => {
         case 'clear-buffer':
           manager.clearTab(request.tabId);
           await checkpoint(request.tabId);
+          if (!current()) return failure('changed');
           updateErrorBadge(request.tabId);
           return manager.getStatus(request.tabId);
         case 'set-oracle':
@@ -141,10 +168,12 @@ export default defineBackground(() => {
           return manager.getStatus(request.tabId);
         case 'preview-privacy': {
           await refreshTabCookies(request.tabId);
+          if (!current()) return failure('changed');
           const res = manager.buildSanitizedBundle(request.tabId, { privacy: request.privacy });
           return {
             ok: true,
             report: res.report,
+            revision: manager.revision(tabId),
             previewDiffs: res.previewDiffs,
             actionCount: res.bundle.manifest.actionCount,
             networkCount: res.bundle.manifest.networkCount,
@@ -153,10 +182,12 @@ export default defineBackground(() => {
         }
         case 'export-bundle': {
           await refreshTabCookies(request.tabId);
+          if (!current()) return failure('changed');
           const exported = await manager.exportArchive(request.tabId, {
             title: request.title,
             privacy: request.privacy,
           });
+          if (!current()) return failure('changed');
           return {
             ok: true,
             filename: exported.filename,
@@ -166,15 +197,20 @@ export default defineBackground(() => {
           };
         }
         case 'start-picker': {
-          await browser.tabs.sendMessage(request.tabId, { type: 'rebug:start-picker' });
+          if (!manager.captureToken(tabId)) return failure('failed');
+          const result = await browser.tabs.sendMessage(tabId, {
+            type: 'rebug:start-picker',
+            documentKey: key,
+          });
+          if (!current() || !result?.ok) return failure('changed');
           return { ok: true };
         }
         default:
-          return { ok: false };
+          return failure('failed');
       }
     };
 
-    void handle().then(sendResponse);
+    void handle().then(sendResponse, () => sendResponse(failure('failed')));
     return true; // keep message channel open for async response
   });
 
