@@ -5,6 +5,7 @@ import { once } from 'node:events';
 import { resolve } from 'node:path';
 import { chromium, type Page } from 'playwright';
 import { expect, it } from 'vitest';
+import { Replayer } from '@rebug/engine';
 import { unpackRebugBundle } from '@rebug/protocol';
 import type {
   ExportBundleResponse,
@@ -38,10 +39,17 @@ async function launchRecorder(locale = 'en-US') {
     args: ['--disable-extensions-except=' + extension, '--load-extension=' + extension],
   });
   context.setDefaultTimeout(10000);
+  let holdFirst = true;
+  let releaseFirst: (() => void) | undefined;
   const server = createServer((req, res) => {
     if (req.url?.startsWith('/search?')) {
       res.setHeader('Content-Type', 'application/json');
-      res.end('{"ok":true}');
+      if (holdFirst && req.url === '/search?q=slow') {
+        releaseFirst = () => {
+          holdFirst = false;
+          res.end('{"ok":true}');
+        };
+      } else res.end('{"ok":true}');
       return;
     }
     res.setHeader('Content-Type', 'text/html;charset=utf-8');
@@ -50,7 +58,12 @@ async function launchRecorder(locale = 'en-US') {
       document.querySelector('input').oninput = async e => {
         const value = e.target.value;
         const response = await fetch('/search?q=' + encodeURIComponent(value));
-        if ((await response.json()).ok) document.body.dataset.done = value;
+        if (!(await response.json()).ok) return;
+        if (value === 'slow' && e.target.value !== value) {
+          if (location.search === '?mode=fixed') return;
+          console.error('Stale search response');
+        }
+        document.body.dataset.done = value;
       };
       </script></body></html>`);
   });
@@ -110,7 +123,18 @@ async function launchRecorder(locale = 'en-US') {
       expect(result.byteLength).toBe(bytes.length);
       return unpackRebugBundle(bytes);
     }
-    return { page, panel, tabId, status, enter, exported, close, url, extensionUrl };
+    return {
+      page,
+      panel,
+      tabId,
+      status,
+      enter,
+      exported,
+      close,
+      url,
+      extensionUrl,
+      release: () => releaseFirst?.(),
+    };
   } catch (error) {
     await close();
     throw error;
@@ -261,6 +285,48 @@ extensionTest(
     }
   },
 );
+
+extensionTest('replays an exported response inversion against buggy and fixed pages', async () => {
+  const { page, enter, release, status, exported, close, url } = await launchRecorder();
+  try {
+    const received = page.waitForRequest((request) => request.url().endsWith('/search?q=slow'));
+    await page.getByTestId('query').fill('slow');
+    await received;
+    await enter('fast');
+    await expect.poll(status).toMatchObject({ networkCount: 1, inFlightCount: 1 });
+    release();
+    await expect.poll(status).toMatchObject({ networkCount: 2, inFlightCount: 0, errorCount: 1 });
+    const bundle = await exported();
+    expect(bundle.manifest.inversionCount).toBe(1);
+    expect(bundle.oracle).toMatchObject({
+      kind: 'console-error',
+      pattern: 'Stale search response',
+    });
+    const order = ['fast', 'slow'].map(
+      (q) => bundle.network.find((r) => r.url.endsWith('?q=' + q))!.id,
+    );
+    const browser = await chromium.launch({ executablePath, headless: true });
+    try {
+      const replayer = new Replayer();
+      for (const mode of ['mock', 'live'] as const) {
+        const result = await replayer.replayBundle(bundle, { browser, mode });
+        expect(result.status, result.reason).toBe('REPRODUCED');
+        expect(result.deliveryOrder).toEqual(order);
+      }
+      const fixed = await replayer.replayBundle(bundle, {
+        browser,
+        mode: 'mock',
+        targetBaseUrl: url + '?mode=fixed',
+      });
+      expect(fixed.status, fixed.reason).toBe('NOT_REPRODUCED');
+      expect(fixed.deliveryOrder).toEqual(order);
+    } finally {
+      await browser.close();
+    }
+  } finally {
+    await close();
+  }
+});
 
 extensionTest('freezes capture when paused and takes a new checkpoint after clearing', async () => {
   const { page, panel, tabId, enter, status, exported, close, url } = await launchRecorder();
