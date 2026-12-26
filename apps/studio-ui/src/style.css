@@ -202,6 +202,41 @@ main {
   overflow: auto;
   min-width: 0;
 }
+.importReport {
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  padding: 8px 18px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.importSummary,
+.importSummary [role='status'] {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 32px;
+}
+.importSummary {
+  justify-content: space-between;
+}
+.importSummary [role='status'] {
+  flex-wrap: wrap;
+}
+.importSummary progress {
+  accent-color: var(--primary);
+  width: 80px;
+}
+.importReport ul {
+  max-height: min(24vh, 180px);
+  overflow: auto;
+  color: var(--danger);
+}
+.importReport li {
+  padding: 4px 0;
+}
+.importReport bdi {
+  color: var(--sub);
+}
 .empty,
 .overlay {
   display: flex;

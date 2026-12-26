@@ -6,6 +6,7 @@ import { connect, type Client, type Detail } from './connection';
 import type { WorkspaceBundleEntry } from '@rebug/protocol';
 import './style.css';
 import { Inspector } from './components/Inspector';
+import { ImportReport, useImports } from './components/Imports';
 import { SettingsModal } from './components/SettingsModal';
 import { chooseRecording, watchRecordings } from './desktop';
 import { I18nProvider, getMessages, useI18n } from './i18n';
@@ -99,23 +100,23 @@ function Workspace({ client }: { client: Client }) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
-  const importFiles = useCallback(
-    async (files: File[]) => {
+  const onImported = useCallback(
+    async (latest: string) => {
       setError('');
-      let latest: string | undefined;
-      try {
-        for (const file of files) latest = (await client.importFile(file)).id;
-      } catch (e) {
-        fail(e);
-      }
-      if (latest) {
-        setQuery('');
-        await refresh(latest);
-        if (window.innerWidth <= 760) setOpen(false);
-      }
+      setQuery('');
+      await refresh(latest);
     },
-    [client, fail, refresh],
+    [refresh],
   );
+  const { importFiles, report, dismiss } = useImports(client, onImported);
+  const main = useRef<HTMLElement>(null);
+  const importing = Boolean(report && report.done < report.total);
+  useEffect(() => {
+    if (importing || report?.done) {
+      main.current?.scrollTo(0, 0);
+      if (window.innerWidth <= 760) setOpen(false);
+    }
+  }, [importing, report?.total]);
   useEffect(() => watchRecordings(importFiles, fail), [importFiles, fail]);
   const choose = () => chooseRecording(() => picker.current?.click(), fail);
 
@@ -256,7 +257,8 @@ function Workspace({ client }: { client: Client }) {
           </button>
         </aside>
       )}
-      <main>
+      <main ref={main}>
+        <ImportReport report={report} dismiss={dismiss} />
         {listError !== undefined && (
           <div role="alert">
             <span>

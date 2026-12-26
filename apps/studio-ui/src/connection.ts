@@ -63,6 +63,7 @@ export async function connect() {
     },
     async importFile(file: File) {
       if (!/\.rebug$/i.test(file.name)) throw new Error(getMessages().connection.invalidFileExt);
+      if (file.size > 64 * 1024 * 1024) throw new Error(getMessages().imports.tooLarge);
       return checked<WorkspaceBundleEntry>(
         await fetch(url + '/api/bundles', { method: 'POST', headers, body: file }),
       );

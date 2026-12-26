@@ -53,6 +53,12 @@ const en = {
     emptyHint: 'Imported recordings will appear here',
     importDrop: 'Import or drop .rebug',
   },
+  imports: {
+    title: 'Recording imports',
+    progress: (n: number, total: number) => `Importing ${n} of ${total}`,
+    summary: (n: number, total: number) => `Imported ${n} of ${total}`,
+    tooLarge: 'Choose a recording of 64 MiB or less.',
+  },
   empty: {
     loading: 'Loading recording',
     loadingList: 'Loading workspace',
@@ -282,6 +288,12 @@ const zhCN: typeof en = {
     noMatches: '未找到匹配的复现包',
     emptyHint: '导入的复现包会显示在这里',
     importDrop: '导入或拖入 .rebug',
+  },
+  imports: {
+    title: '复现包导入情况',
+    progress: (n: number, total: number) => `正在导入第 ${n} 个，共 ${total} 个`,
+    summary: (n: number, total: number) => `已导入 ${n} 个，共 ${total} 个`,
+    tooLarge: '请选择不超过 64 MiB 的复现包。',
   },
   empty: {
     loading: '正在加载复现包',
