@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Studio now reports individual import errors, retries failed loads and ignores stale responses when switching recordings.
+- Added workspace status filters, keyboard search, a narrow-screen workspace dialog and a system appearance option.
+- Added request search and keyboard navigation to the race waterfall without hiding related requests.
+- Active runs stay accessible across recording switches. Studio resumes interrupted event streams, flags incomplete logs and can recover saved outcomes.
+
 ## v1.1.0 (2026-12-26)
 
 ### Internationalization & Settings
