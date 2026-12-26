@@ -1,0 +1,239 @@
+.inspect {
+  max-width: 1600px;
+  margin: auto;
+  padding: 28px clamp(16px, 2.5vw, 42px) 38px;
+}
+.titleRow,
+.sectionTitle,
+.tools,
+.subtitle,
+.sectionTitle h2,
+.metrics span,
+.diagnostic {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.titleRow,
+.sectionTitle {
+  justify-content: space-between;
+}
+.titleRow,
+.tools,
+.subtitle {
+  flex-wrap: wrap;
+}
+.titleRow {
+  gap: 18px;
+}
+.subtitle {
+  font-size: 12px;
+  color: var(--sub);
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+.subtitle span {
+  margin-left: 6px;
+}
+.tabs {
+  display: flex;
+  gap: 25px;
+  margin: 22px 0;
+  overflow: auto;
+  border-bottom: 1px solid var(--line);
+}
+.tabs button {
+  flex-shrink: 0;
+  color: var(--sub);
+  border-bottom: 2px solid transparent;
+  padding: 11px 2px;
+  font-size: 14px;
+  outline-offset: -3px;
+}
+.tabs [data-state='active'] {
+  color: var(--primary);
+  border-bottom-color: currentColor;
+}
+.tabs button:hover {
+  color: var(--fg);
+}
+.overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+.surface,
+.metrics {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  min-width: 0;
+  overflow: hidden;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  padding: 18px 0;
+}
+.metrics > div {
+  padding: 0 23px;
+  border-left: 1px solid var(--line);
+}
+.metrics > div:first-child {
+  border: none;
+}
+.metrics span {
+  color: var(--sub);
+  font-size: 13px;
+}
+.metrics b {
+  font-size: 26px;
+  display: block;
+  margin-top: 5px;
+  font-weight: 550;
+  line-height: 1.25;
+}
+.metrics > div:nth-child(3) svg,
+.race h2 svg {
+  color: var(--warn);
+}
+.metrics > div:nth-child(4) svg {
+  color: var(--success);
+}
+.sectionTitle {
+  padding: 15px 20px;
+}
+.sectionTitle span,
+.sectionTitle code {
+  color: var(--sub);
+  font-size: 12px;
+}
+.sectionTitle h2 svg,
+.metrics svg,
+td code {
+  color: var(--primary);
+}
+.oracle,
+.diagnostic {
+  padding: 0 20px 18px;
+  overflow-wrap: anywhere;
+}
+.diagnostic {
+  color: var(--danger);
+}
+.race {
+  border-top: 1px solid var(--line);
+  padding-bottom: 17px;
+}
+.request {
+  display: grid;
+  grid-template-columns: minmax(150px, 27%) 1fr 68px;
+  gap: 20px;
+  align-items: center;
+  padding: 4px 20px;
+  font-size: 12px;
+}
+.request code {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.request code:last-child {
+  text-align: right;
+  color: var(--sub);
+}
+.scale {
+  position: relative;
+  height: 10px;
+  background: var(--muted);
+  border-radius: 3px;
+}
+.scale div {
+  position: absolute;
+  height: 100%;
+  border-radius: 3px;
+}
+.tableWrap {
+  overflow: auto;
+}
+.inspect table {
+  width: 100%;
+  white-space: nowrap;
+  text-align: left;
+  font-size: 13px;
+}
+.inspect th,
+.inspect td {
+  padding: 11px 20px;
+  border-top: 1px solid var(--line);
+  font-weight: 400;
+}
+.inspect td:first-child,
+.inspect td:nth-child(2),
+.inspect th {
+  color: var(--sub);
+}
+.inspect th {
+  background: var(--bg);
+  font-size: 12px;
+}
+.inspect tr:hover {
+  background: var(--muted);
+}
+.inspect code,
+.inspect pre {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+}
+.inspect pre {
+  font-size: 13px;
+  line-height: 1.75;
+  overflow: auto;
+  max-height: 64vh;
+  padding: 16px 20px;
+  border-top: 1px solid var(--line);
+}
+.padded {
+  padding: 8px 20px 20px;
+}
+.tools input,
+.tools select {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  padding: 8px 12px;
+  font-size: 13px;
+}
+.tools input[type='url'] {
+  flex: 1;
+  min-width: 145px;
+}
+@media (max-width: 820px) {
+  .metrics {
+    grid-template-columns: repeat(2, 1fr);
+    row-gap: 16px;
+  }
+  .metrics > div:nth-child(3) {
+    border: 0;
+  }
+  .request {
+    grid-template-columns: 1fr 60px;
+    gap: 8px;
+  }
+  .scale {
+    grid-row: 2;
+    grid-column: 1/-1;
+  }
+  .inspect {
+    padding-top: 16px;
+  }
+  .tabs {
+    gap: 19px;
+    margin: 12px 0;
+  }
+  .tools {
+    gap: 6px;
+  }
+  .tools button {
+    padding-inline: 8px;
+  }
+}

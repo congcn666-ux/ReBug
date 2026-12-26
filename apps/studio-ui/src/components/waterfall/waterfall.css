@@ -1,0 +1,78 @@
+.waterfall .sectionTitle {
+  padding-block: 10px;
+}
+.timeline {
+  max-height: 60vh;
+  overflow: auto;
+  border-block: 1px solid var(--line);
+  background: var(--bg);
+}
+.timeline svg {
+  display: block;
+  max-width: none;
+}
+.timeline text {
+  font:
+    12px 'Cascadia Mono',
+    Consolas,
+    'Microsoft YaHei UI',
+    monospace;
+  fill: var(--sub);
+}
+.timeline .mark {
+  cursor: pointer;
+}
+.mark:hover text,
+.mark:focus text {
+  fill: var(--primary);
+}
+.mark:hover rect,
+.mark:focus rect {
+  stroke: var(--primary);
+}
+.timeline .edge {
+  fill: var(--warn);
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--bg);
+  stroke-width: 7px;
+}
+.waterfall footer {
+  font-size: 12px;
+  padding: 14px 16px;
+  color: var(--sub);
+}
+.drawer {
+  background: var(--panel);
+  color: var(--fg);
+  position: fixed;
+  inset: 0 0 0 auto;
+  border-left: 1px solid var(--line);
+  width: min(440px, 100%);
+  height: 100dvh;
+  max-height: none;
+  max-width: 100%;
+  margin: 0;
+  padding-bottom: 24px;
+}
+.drawer::backdrop {
+  background: #04080c77;
+}
+.drawer h3 {
+  font-size: 13px;
+  color: var(--primary);
+  padding: 15px 20px;
+  overflow-wrap: anywhere;
+}
+.drawer pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: var(--bg);
+  max-height: none;
+}
+.drawer .sectionTitle {
+  position: sticky;
+  top: 0;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}

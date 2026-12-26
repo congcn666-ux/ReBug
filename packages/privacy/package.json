@@ -1,0 +1,26 @@
+{
+  "name": "@rebug/privacy",
+  "version": "1.0.0",
+  "description": "Local-first three-layer PII scanner and consistency-preserving pseudonymization engine for ReBug",
+  "type": "module",
+  "main": "./dist/index.mjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@rebug/protocol": "workspace:*"
+  }
+}

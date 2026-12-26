@@ -1,0 +1,31 @@
+{
+  "name": "@rebug/sdk",
+  "version": "1.0.0",
+  "description": "Zero-dependency embeddable web SDK for ReBug bug capture, local privacy masking, and .rebug export",
+  "type": "module",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./browser": "./dist/index.iife.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@rebug/capture-core": "workspace:*",
+    "@rebug/privacy": "workspace:*",
+    "@rebug/protocol": "workspace:*",
+    "@types/jsdom": "^21.1.7",
+    "jsdom": "^26.1.0"
+  }
+}

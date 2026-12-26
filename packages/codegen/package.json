@@ -1,0 +1,31 @@
+{
+  "name": "@rebug/codegen",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@rebug/engine": "workspace:*",
+    "@rebug/protocol": "workspace:*",
+    "prettier": "^3.5.3"
+  },
+  "devDependencies": {
+    "@rebug/privacy": "workspace:*",
+    "@rebug/bugbench": "workspace:*",
+    "@playwright/test": "1.66.1"
+  }
+}

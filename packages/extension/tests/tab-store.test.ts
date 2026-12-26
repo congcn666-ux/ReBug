@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest';
+import { unpackRebugBundle } from '@rebug/protocol';
+import { TabSessionManager } from '../src/shared/tab-store.js';
+
+describe('@rebug/extension TabSessionManager', () => {
+  it('isolates per-tab buffers, merges HttpOnly cookies, sanitizes PII, and exports valid .rebug archive', async () => {
+    const manager = new TabSessionManager(60_000);
+
+    manager.ingestMessage(101, {
+      type: 'checkpoint',
+      perfTime: 0,
+      snapshot: {
+        id: 'chk_1',
+        baseSeq: 0,
+        url: 'http://localhost:5173/bb01',
+        viewport: { width: 1280, height: 720 },
+        userAgent: 'Chrome/131',
+        locale: 'zh-CN',
+        timezone: 'Asia/Shanghai',
+        localStorage: { userPhone: '13912345678' },
+        sessionStorage: {},
+        cookies: [],
+      },
+    });
+
+    manager.setExtraCookies(101, [
+      {
+        name: 'http_only_sid',
+        value: 'raw_secret_session_cookie_888',
+        domain: 'localhost',
+        path: '/',
+        httpOnly: true,
+      },
+    ]);
+
+    manager.ingestMessage(101, {
+      type: 'action',
+      action: {
+        id: 'act_1',
+        seq: 1,
+        perfTime: 100,
+        wallTime: 1700000000100,
+        type: 'input',
+        url: 'http://localhost:5173/bb01',
+        value: '苹果',
+      },
+    });
+
+    manager.ingestMessage(101, {
+      type: 'net',
+      event: {
+        kind: 'net-start',
+        id: 'req_1',
+        url: 'http://localhost:5173/api/search?q=apple',
+        method: 'GET',
+        resourceType: 'fetch',
+        requestHeaders: { Authorization: 'Bearer super_secret_token' },
+        startSeq: 2,
+        startPerfTime: 120,
+      },
+    });
+    manager.ingestMessage(101, {
+      type: 'net',
+      event: {
+        kind: 'net-end',
+        id: 'req_1',
+        endSeq: 3,
+        endPerfTime: 220,
+        responseStatus: 200,
+        responseHeaders: { 'content-type': 'application/json' },
+        responseBody: '{"phone":"13912345678"}',
+      },
+    });
+
+    const diagRes = manager.ingestMessage(101, {
+      type: 'diag',
+      event: {
+        id: 'diag_1',
+        seq: 4,
+        perfTime: 250,
+        wallTime: 1700000000250,
+        kind: 'js-error',
+        message: 'TypeError: boom',
+      },
+    });
+    expect(diagRes.isError).toBe(true);
+
+    // Tab 202 remains completely isolated
+    expect(manager.getStatus(202).actionCount).toBe(0);
+    expect(manager.getStatus(101).errorCount).toBe(1);
+
+    const exported = await manager.exportArchive(101, { title: 'Search Race' });
+    expect(exported.filename).toBe('search-race.rebug');
+
+    const unpacked = await unpackRebugBundle(exported.bytes);
+    expect(unpacked.manifest.capturedBy).toBe('extension');
+    expect(unpacked.manifest.sanitized).toBe(true);
+    expect(unpacked.snapshot.cookies).toHaveLength(1);
+    expect(unpacked.snapshot.cookies[0]?.httpOnly).toBe(true);
+    expect(unpacked.oracle.kind).toBe('js-error');
+
+    const json = JSON.stringify(unpacked);
+    expect(json).not.toContain('13912345678');
+    expect(json).not.toContain('raw_secret_session_cookie_888');
+    expect(json).not.toContain('super_secret_token');
+
+    manager.removeTab(101);
+    expect(manager.getStatus(101).actionCount).toBe(0);
+  });
+});

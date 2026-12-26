@@ -1,0 +1,30 @@
+.codePanel .sectionTitle {
+  flex-wrap: wrap;
+}
+.codePanel h2 {
+  overflow-wrap: anywhere;
+}
+.codePanel pre {
+  background: var(--bg);
+  tab-size: 2;
+}
+.syntax.keyword,
+.syntax.class-name {
+  color: var(--primary);
+}
+.syntax.function,
+.syntax.number,
+.syntax.boolean {
+  color: var(--warn);
+}
+.syntax.string,
+.syntax.template-string {
+  color: var(--success);
+}
+.syntax.comment {
+  color: var(--sub);
+  font-style: italic;
+}
+.syntax.operator {
+  color: var(--danger);
+}

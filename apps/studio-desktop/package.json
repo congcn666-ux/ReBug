@@ -1,0 +1,22 @@
+{
+  "name": "@rebug/studio-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare-engine": "node scripts/prepare-engine.mjs",
+    "build": "pnpm run prepare-engine && node scripts/build-desktop.mjs",
+    "typecheck": "pnpm run prepare-engine && cargo check --manifest-path src-tauri/Cargo.toml --locked",
+    "test:engine": "node scripts/test-engine.mjs",
+    "dev": "pnpm run prepare-engine && tauri dev"
+  },
+  "devDependencies": {
+    "@rebug/engine": "workspace:*",
+    "@rebug/protocol": "workspace:*",
+    "@rebug/server": "workspace:*",
+    "@rebug/studio-ui": "workspace:*",
+    "@tauri-apps/cli": "^2.9.0",
+    "esbuild": "^0.27.7",
+    "playwright": "^1.66.1"
+  }
+}

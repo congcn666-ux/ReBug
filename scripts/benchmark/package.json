@@ -1,0 +1,21 @@
+{
+  "name": "@rebug/benchmark",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "benchmark": "tsx index.ts"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@rebug/engine": "workspace:*",
+    "@rebug/protocol": "workspace:*",
+    "@rebug/codegen": "workspace:*",
+    "@rebug/privacy": "workspace:*",
+    "@rebug/sdk": "workspace:*",
+    "@rebug/bugbench": "workspace:*",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3"
+  }
+}

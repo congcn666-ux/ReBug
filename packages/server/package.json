@@ -1,0 +1,36 @@
+{
+  "name": "@rebug/server",
+  "version": "1.0.0",
+  "type": "module",
+  "main": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.2.0",
+    "@hono/node-ws": "^1.3.2",
+    "@rebug/codegen": "workspace:*",
+    "@rebug/engine": "workspace:*",
+    "@rebug/protocol": "workspace:*",
+    "hono": "^4.13.28",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@rebug/bugbench": "workspace:*",
+    "@rebug/privacy": "workspace:*",
+    "@types/ws": "^8.18.2",
+    "ws": "^8.23.4"
+  }
+}

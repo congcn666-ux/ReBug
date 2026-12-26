@@ -1,0 +1,35 @@
+{
+  "name": "rebug-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Deterministic Web Bug Reproduction, Delta-Debugging Minimization, and Playwright Regression Test Generator",
+  "type": "module",
+  "packageManager": "pnpm@11.7.0",
+  "engines": {
+    "node": ">=20.0.0",
+    "pnpm": ">=9.0.0"
+  },
+  "scripts": {
+    "build": "turbo run build",
+    "benchmark": "pnpm --filter @rebug/benchmark benchmark",
+    "pack:release": "node scripts/pack-release.mjs",
+    "demo": "node scripts/demo.mjs",
+    "typecheck": "turbo run typecheck",
+    "test": "vitest run",
+    "test:e2e": "vitest run --config vitest.e2e.config.ts",
+    "test:watch": "vitest",
+    "test:packages": "turbo run test",
+    "lint": "turbo run lint",
+    "dev": "turbo run dev --parallel",
+    "format": "prettier --write \"**/*.{ts,tsx,js,jsx,json,md,yaml,yml,css}\"",
+    "format:check": "prettier --check \"**/*.{ts,tsx,js,jsx,json,md,yaml,yml,css}\""
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "prettier": "^3.5.3",
+    "tsdown": "^0.23.12",
+    "turbo": "^2.5.4",
+    "typescript": "^5.8.3",
+    "vitest": "^3.1.4"
+  }
+}

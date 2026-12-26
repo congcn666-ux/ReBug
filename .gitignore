@@ -1,0 +1,55 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+dist-server/
+build/
+out/
+.turbo/
+.wxt/
+.output/
+*.tsbuildinfo
+
+# Rust / Tauri
+target/
+apps/studio-desktop/src-tauri/target/
+apps/studio-desktop/src-tauri/gen/
+
+# Tests & Playwright artifacts
+coverage/
+playwright-report/
+test-results/
+packages/codegen/generated-*/
+scripts/benchmark/generated-*/
+scripts/benchmark/results/
+artifacts/
+blob-report/
+trace.zip
+
+# ReBug local workspace & ad-hoc bundles (allow committed test fixtures)
+.rebug/
+*.rebug
+!examples/bugbench/fixtures/**/*.rebug
+!**/fixtures/**/*.rebug
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.idea/
+*.swp
+*.swo
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json

@@ -1,0 +1,32 @@
+{
+  "name": "@rebug/engine",
+  "version": "1.0.0",
+  "description": "Deterministic Playwright replay engine, network barrier scheduler, bug oracles, Delta Debugging minimizer, and fix verifier",
+  "type": "module",
+  "main": "./dist/index.mjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@rebug/privacy": "workspace:*",
+    "@rebug/protocol": "workspace:*",
+    "jiti": "^2.7.0",
+    "playwright": "^1.52.0"
+  },
+  "devDependencies": {
+    "@rebug/bugbench": "workspace:*"
+  }
+}

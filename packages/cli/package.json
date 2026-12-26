@@ -1,0 +1,39 @@
+{
+  "name": "@rebug/cli",
+  "version": "1.0.0",
+  "description": "Command-line interface for ReBug deterministic bug reproduction, minimization, Playwright test generation, and verification",
+  "type": "module",
+  "bin": {
+    "rebug": "./dist/cli.mjs"
+  },
+  "main": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown && node scripts/copy-studio.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@clack/prompts": "^0.10.1",
+    "@rebug/codegen": "workspace:*",
+    "@rebug/engine": "workspace:*",
+    "@rebug/protocol": "workspace:*",
+    "@rebug/server": "workspace:*",
+    "commander": "^13.1.0",
+    "open": "^10.2.0",
+    "picocolors": "^1.1.1"
+  },
+  "devDependencies": {
+    "@rebug/bugbench": "workspace:*",
+    "@rebug/studio-ui": "workspace:*"
+  }
+}

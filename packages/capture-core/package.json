@@ -1,0 +1,31 @@
+{
+  "name": "@rebug/capture-core",
+  "version": "1.0.0",
+  "description": "Isomorphic browser capture kernel: logical clock, multi-locator, fetch/XHR hooks, and epoch ring buffer",
+  "type": "module",
+  "main": "./dist/index.mjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsdown",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@rebug/privacy": "workspace:*",
+    "@rebug/protocol": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/jsdom": "^21.1.7",
+    "jsdom": "^26.1.0"
+  }
+}

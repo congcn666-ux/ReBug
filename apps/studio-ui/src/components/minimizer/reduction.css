@@ -1,0 +1,50 @@
+.reduction {
+  margin-bottom: 16px;
+}
+.curve {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px 15px;
+  gap: 24px;
+}
+.curve svg {
+  flex: 1;
+  min-width: 0;
+  max-height: 140px;
+}
+.curve strong {
+  font-size: 21px;
+}
+.curve p,
+.compare h3 {
+  color: var(--sub);
+  font-size: 13px;
+}
+.compare {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 1px;
+  background: var(--line);
+  border-block: 1px solid var(--line);
+}
+.compare > div {
+  background: var(--bg);
+  padding: 15px 20px;
+}
+.compare ol {
+  list-style: decimal inside;
+  font-size: 13px;
+  max-height: 215px;
+  overflow: auto;
+  line-height: 1.9;
+  margin-top: 9px;
+  overflow-wrap: anywhere;
+}
+.compare [data-cut='true'] {
+  text-decoration: line-through;
+  color: var(--sub);
+}
+.compare [data-cut='false'] code {
+  color: var(--primary);
+}

@@ -1,0 +1,99 @@
+import {
+  LogicalClock,
+  captureEnvironmentSnapshot,
+  installDomListener,
+} from '@rebug/capture-core';
+import { startElementPicker } from '../src/picker/element-picker.js';
+import {
+  REBUG_MSG_SOURCE,
+  REBUG_PORT_NAME,
+  type BridgeToBgMessage,
+  type MainToBridgeMessage,
+} from '../src/shared/messages.js';
+
+export default defineContentScript({
+  matches: ['<all_urls>'],
+  runAt: 'document_start',
+  main() {
+    const clock = new LogicalClock();
+    let trustedNonce: string | null = null;
+    let port: ReturnType<typeof browser.runtime.connect> | null = null;
+
+    const ensurePort = () => {
+      if (port) return port;
+      try {
+        port = browser.runtime.connect({ name: REBUG_PORT_NAME });
+        port.onDisconnect.addListener(() => {
+          port = null;
+        });
+      } catch {
+        port = null;
+      }
+      return port;
+    };
+
+    const sendToBackground = (msg: BridgeToBgMessage) => {
+      const activePort = ensurePort();
+      if (!activePort) return;
+      try {
+        activePort.postMessage(msg);
+      } catch {
+        port = null;
+      }
+    };
+
+    // Emit initial checkpoint once DOM is ready (or immediately if already interactive)
+    const sendCheckpoint = () => {
+      const snapshot = captureEnvironmentSnapshot(clock, window, document);
+      sendToBackground({ type: 'checkpoint', snapshot, perfTime: clock.perfNow() });
+    };
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', sendCheckpoint, { once: true });
+    } else {
+      sendCheckpoint();
+    }
+
+    // Listen for validated MAIN-world hook messages
+    window.addEventListener('message', (event: MessageEvent) => {
+      if (event.source !== window) return;
+      const data = event.data as Partial<MainToBridgeMessage> | null;
+      if (!data || data.source !== REBUG_MSG_SOURCE || typeof data.nonce !== 'string') return;
+
+      if (data.payload?.kind === 'handshake') {
+        if (trustedNonce === null) {
+          trustedNonce = data.nonce;
+        }
+        return;
+      }
+
+      if (trustedNonce !== null && data.nonce !== trustedNonce) return;
+      if (!data.payload) return;
+
+      if (data.payload.kind === 'net') {
+        sendToBackground({ type: 'net', event: data.payload.event });
+      } else if (data.payload.kind === 'diag') {
+        sendToBackground({ type: 'diag', event: data.payload.event });
+      } else if (data.payload.kind === 'nav') {
+        const snapshot = captureEnvironmentSnapshot(clock, window, document);
+        sendToBackground({ type: 'action', action: data.payload.event, snapshot });
+      }
+    });
+
+    // Capture-phase DOM interaction events in isolated world
+    installDomListener(clock, (action) => {
+      sendToBackground({ type: 'action', action });
+    });
+
+    // Listen for Element Picker start command from Popup/SidePanel via Background
+    browser.runtime.onMessage.addListener((msg: { type?: string }) => {
+      if (msg?.type === 'rebug:start-picker') {
+        startElementPicker({
+          onComplete: (oracle) => {
+            sendToBackground({ type: 'oracle-picked', oracle });
+          },
+        });
+      }
+    });
+  },
+});

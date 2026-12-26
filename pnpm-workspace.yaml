@@ -1,0 +1,9 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+  - "examples/*"
+  - "scripts/benchmark"
+
+allowBuilds:
+  esbuild: true
+  spawn-sync: false
