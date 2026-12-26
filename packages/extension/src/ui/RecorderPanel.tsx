@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import type { ExportBundleResponse, PrivacyPreviewResponse } from '../shared/messages.js';
 import { useRecorder } from './useRecorder.js';
 import {
@@ -17,7 +17,16 @@ const STRINGS: Record<
     changed: string;
     connecting: string;
     retry: string;
-    subtitle: string;
+    title: string;
+    keys: string;
+    keyWarning: string;
+    screenshot: string;
+    clearPrompt: string;
+    cancel: string;
+    confirm: string;
+    empty: string;
+    resumeHint: string;
+    working: string;
     recording: string;
     paused: string;
     pause: string;
@@ -38,7 +47,6 @@ const STRINGS: Record<
     whitelistPlaceholder: string;
     previewBtn: string;
     exportBtn: string;
-    previewToast: (n: number) => string;
     exportToast: (name: string, kb: string) => string;
     redactedCount: (n: number) => string;
     inversionsCount: (n: number) => string;
@@ -54,7 +62,16 @@ const STRINGS: Record<
     changed: 'The page changed. Check the current recording.',
     connecting: 'Connecting…',
     retry: 'Retry',
-    subtitle: 'Ring Buffer Recorder',
+    title: 'Bug title',
+    keys: 'Redaction exceptions',
+    keyWarning: 'Listed keys may expose original values. Review before sharing.',
+    screenshot: 'Include the unredacted screenshot',
+    clearPrompt: 'Clear this recording and its screenshot?',
+    cancel: 'Cancel',
+    confirm: 'Clear recording',
+    empty: 'No recorded events yet.',
+    resumeHint: 'Resume recording to pick an element.',
+    working: 'Working…',
     recording: 'Recording',
     paused: 'Paused',
     pause: 'Pause',
@@ -67,19 +84,18 @@ const STRINGS: Record<
     network: 'Network',
     errors: 'Errors',
     checkpoints: 'Checkpoints',
-    oracleHeading: 'Bug Oracle (non-throwing bugs)',
-    pickBtn: 'Pick Buggy Element (Element Picker)',
+    oracleHeading: 'Failure condition',
+    pickBtn: 'Pick an element',
     pickToast: 'Click the buggy element on the page',
-    exportHeading: 'Local Redaction & Export',
-    titlePlaceholder: 'Optional: bug title (e.g. search-race)',
-    whitelistPlaceholder: 'Optional: whitelist keys (comma-separated, e.g. sku, orderId)',
-    previewBtn: 'Preview Redaction',
+    exportHeading: 'Local redaction & export',
+    titlePlaceholder: 'Optional, e.g. search race',
+    whitelistPlaceholder: 'Comma-separated, e.g. sku, orderId',
+    previewBtn: 'Preview',
     exportBtn: 'Export .rebug',
-    previewToast: (n) => `Local redaction scan complete: ${n} items replaced`,
     exportToast: (name, kb) => `Exported ${name} (${kb} KB)`,
-    redactedCount: (n) => `${n} items redacted locally`,
+    redactedCount: (n) => `${n} ${n === 1 ? 'item' : 'items'} redacted locally`,
     inversionsCount: (n) => `${n} race inversion(s) detected`,
-    recentFeed: 'Recent Event Stream',
+    recentFeed: 'Recent events',
     langAria: 'Language',
     langAuto: 'Auto',
   },
@@ -89,12 +105,21 @@ const STRINGS: Record<
     changed: '页面已切换，请核对当前录制。',
     connecting: '正在连接…',
     retry: '重试',
-    subtitle: '现场环形录制器',
+    title: '问题标题',
+    keys: '脱敏例外键名',
+    keyWarning: '这些键可能保留原值，分享前请仔细检查。',
+    screenshot: '附带未经脱敏的截图',
+    clearPrompt: '清空本次录制和截图？',
+    cancel: '取消',
+    confirm: '确认清空',
+    empty: '尚无录制事件。',
+    resumeHint: '恢复录制后可点选元素。',
+    working: '处理中…',
     recording: '录制中',
     paused: '已暂停',
     pause: '暂停录制',
     resume: '恢复录制',
-    bufferAria: '环形缓冲窗口时长',
+    bufferAria: '录制窗口时长',
     bufferOpt: (sec) => `缓冲 ${sec} 秒`,
     clear: '清空',
     clearedToast: '缓冲已清空',
@@ -102,15 +127,14 @@ const STRINGS: Record<
     network: '网络',
     errors: '异常',
     checkpoints: '检查点',
-    oracleHeading: 'Bug 异常标注（无报错场景）',
-    pickBtn: '点选页面异常元素 (Element Picker)',
+    oracleHeading: '异常判定条件',
+    pickBtn: '点选异常元素',
     pickToast: '请在页面中点击出现异常的区域',
     exportHeading: '本地脱敏审计与导出',
-    titlePlaceholder: '可选：Bug 标题（如 search-race）',
-    whitelistPlaceholder: '可选：脱敏白名单键名（逗号分隔，如 sku, orderId）',
+    titlePlaceholder: '选填，如搜索结果顺序错误',
+    whitelistPlaceholder: '选填，逗号分隔，如 sku, orderId',
     previewBtn: '预览脱敏结果',
     exportBtn: '导出 .rebug 包',
-    previewToast: (n) => `本地脱敏扫描完成：共替换 ${n} 处敏感信息`,
     exportToast: (name, kb) => `已导出 ${name} (${kb} KB)`,
     redactedCount: (n) => `已本地脱敏 ${n} 处`,
     inversionsCount: (n) => `检测到 ${n} 处竞态倒置`,
@@ -143,6 +167,8 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
   const t = STRINGS[locale];
   const { status, run, busy, error, refresh } = useRecorder();
   const tabId = status?.tabId;
+  const confirmClear = useRef<HTMLDialogElement>(null);
+  const resultRegion = useRef<HTMLDivElement>(null);
   const [title, setTitle] = useState('');
   const [whitelistText, setWhitelistText] = useState('');
   const [preview, setPreview] = useState<PrivacyPreviewResponse | null>(null);
@@ -150,6 +176,7 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
   const [toast, setToast] = useState<string>('');
 
   useLayoutEffect(() => {
+    confirmClear.current?.close();
     setScreenshot(null);
     setTitle('');
     setWhitelistText('');
@@ -163,6 +190,15 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
       setToast('');
     }
   }, [preview, status?.revision]);
+
+  useLayoutEffect(() => {
+    document.documentElement.lang = locale;
+    setToast('');
+  }, [locale]);
+
+  useLayoutEffect(() => {
+    if (toast || preview) resultRegion.current?.scrollIntoView({ block: 'nearest' });
+  }, [toast, preview]);
 
   const parsePrivacyOptions = () => {
     const whitelistKeys = whitelistText
@@ -219,7 +255,7 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
       },
       (res) => {
         setPreview(res);
-        setToast(t.previewToast(res.report.totalReplacements));
+        setToast('');
       },
     );
 
@@ -239,259 +275,241 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
       },
     );
 
-  const containerClass =
-    mode === 'popup'
-      ? 'w-[380px] max-h-[600px] overflow-y-auto bg-slate-950 text-slate-100 p-4 space-y-3'
-      : 'min-h-screen bg-slate-950 text-slate-100 p-4 space-y-4';
+  const activity = status
+    ? [
+        ...status.recentDiagnostics.map((d) => ({ seq: d.seq, name: d.kind, diagnostic: true })),
+        ...status.recentActions.map((a) => ({ seq: a.seq, name: a.type, diagnostic: false })),
+      ]
+        .sort((a, b) => b.seq - a.seq)
+        .slice(0, 15)
+    : [];
 
   return (
-    <div className={containerClass}>
-      <header className="flex items-center justify-between gap-2 border-b border-slate-800 pb-3">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="rounded bg-sky-600 px-2 py-0.5 text-xs font-bold text-white">ReBug</span>
-          <span className="truncate text-sm font-semibold text-white">{t.subtitle}</span>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <select
-            aria-label={t.langAria}
-            value={langPref}
-            onChange={(e) => {
-              const next = e.target.value as ExtLanguagePref;
-              setLangPref(next);
-              saveExtLanguagePref(next);
-            }}
-            className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[11px] text-slate-200"
+    <main className={'recorder ' + mode}>
+      <header>
+        <h1>
+          <svg
+            width="20"
+            height="20"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            aria-hidden="true"
           >
-            <option value="system">{t.langAuto}</option>
-            <option value="en">EN</option>
-            <option value="zh-CN">中文</option>
-          </select>
-          <span
-            className={`flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs font-medium ${
-              status?.recording
-                ? 'bg-emerald-950 text-emerald-300 ring-1 ring-emerald-700/60'
-                : 'bg-slate-800 text-slate-400'
-            }`}
-          >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                status?.recording ? 'bg-emerald-400' : 'bg-slate-500'
-              }`}
-            />
-            {!status ? '—' : status.recording ? t.recording : t.paused}
+            <path d="M3 10a9 9 0 1 1 2 8M3 4v6h6" />
+            <circle cx="12" cy="12" r="3" fill="currentColor" />
+          </svg>
+          ReBug
+        </h1>
+        {status && (
+          <span role="status" className={status.recording ? 'live' : 'paused'}>
+            {status.recording ? t.recording : t.paused}
           </span>
-        </div>
+        )}
+        <select
+          aria-label={t.langAria}
+          value={langPref}
+          onChange={(e) => {
+            const next = e.target.value as ExtLanguagePref;
+            setLangPref(next);
+            saveExtLanguagePref(next);
+          }}
+        >
+          <option value="system">{t.langAuto}</option>
+          <option value="en">EN</option>
+          <option value="zh-CN">中文</option>
+        </select>
       </header>
-
       {error && (
-        <div role="alert" className="text-sm text-amber-200">
-          {t[error]}{' '}
-          {!status && (
-            <button type="button" className="underline" onClick={refresh}>
-              {t.retry}
-            </button>
-          )}
+        <div role="alert">
+          {t[error]} {!status && <button onClick={refresh}>{t.retry}</button>}
         </div>
       )}
-      {!status && !error && <div role="status">{t.connecting}</div>}
+      {!status && !error && <p role="status">{t.connecting}</p>}
       {status && (
-        <fieldset disabled={busy} className="min-w-0 space-y-3">
-          {/* Controls */}
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={toggleRecording}
-              className="flex-1 rounded-lg bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-700"
-            >
-              {status?.recording ? t.pause : t.resume}
-            </button>
-            <select
-              aria-label={t.bufferAria}
-              value={status?.windowMs ?? 60_000}
-              onChange={(e) => void changeWindowMs(Number(e.target.value))}
-              className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-200"
-            >
-              {WINDOW_SECONDS.map((sec) => (
-                <option key={sec} value={sec * 1000}>
-                  {t.bufferOpt(sec)}
-                </option>
+        <fieldset disabled={busy} aria-busy={busy}>
+          <section>
+            <dl className="metrics">
+              {[
+                [t.actions, status.actionCount],
+                [t.network, status.networkCount],
+                [t.errors, status.errorCount],
+                [t.checkpoints, status.epochCount],
+              ].map(([name, count]) => (
+                <div key={name}>
+                  <dt>{name}</dt>
+                  <dd className={name === t.errors && count ? 'fault' : undefined}>{count}</dd>
+                </div>
               ))}
-            </select>
-            <button
-              type="button"
-              onClick={clearBuffer}
-              className="rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-xs text-slate-300 hover:bg-slate-800"
-            >
-              {t.clear}
-            </button>
-          </div>
-
-          {/* Live Metrics */}
-          <div className="grid grid-cols-4 gap-2 text-center">
-            <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2">
-              <div className="text-base font-bold font-mono text-white">
-                {status?.actionCount ?? 0}
+            </dl>
+            <div className="controls">
+              <button onClick={toggleRecording}>{status.recording ? t.pause : t.resume}</button>
+              <select
+                aria-label={t.bufferAria}
+                value={status.windowMs}
+                onChange={(e) => changeWindowMs(Number(e.target.value))}
+              >
+                {WINDOW_SECONDS.map((sec) => (
+                  <option key={sec} value={sec * 1000}>
+                    {t.bufferOpt(sec)}
+                  </option>
+                ))}
+              </select>
+              <button onClick={() => confirmClear.current?.showModal()}>{t.clear}</button>
+            </div>
+            <dialog ref={confirmClear} aria-labelledby="clear-question">
+              <h2 id="clear-question">{t.clearPrompt}</h2>
+              <div className="controls">
+                <button onClick={() => confirmClear.current?.close()}>{t.cancel}</button>
+                <button
+                  className="danger"
+                  onClick={() => {
+                    confirmClear.current?.close();
+                    void clearBuffer();
+                  }}
+                >
+                  {t.confirm}
+                </button>
               </div>
-              <div className="text-[11px] text-slate-400">{t.actions}</div>
-            </div>
-            <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2">
-              <div className="text-base font-bold font-mono text-sky-400">
-                {status?.networkCount ?? 0}
+            </dialog>
+          </section>
+          <section>
+            <div className="condition">
+              <div>
+                <h2>{t.oracleHeading}</h2>
+                {status.oracle && <code>{status.oracle.kind}</code>}
               </div>
-              <div className="text-[11px] text-slate-400">{t.network}</div>
+              <button disabled={!status.recording} onClick={launchPicker}>
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden="true"
+                >
+                  <circle cx="12" cy="12" r="7" />
+                  <path d="M12 1v6m0 10v6M1 12h6m10 0h6" />
+                </svg>
+                {t.pickBtn}
+              </button>
             </div>
-            <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2">
-              <div className="text-base font-bold font-mono text-rose-400">
-                {status?.errorCount ?? 0}
-              </div>
-              <div className="text-[11px] text-slate-400">{t.errors}</div>
-            </div>
-            <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2">
-              <div className="text-base font-bold font-mono text-slate-300">
-                {status?.epochCount ?? 0}
-              </div>
-              <div className="text-[11px] text-slate-400">{t.checkpoints}</div>
-            </div>
-          </div>
-
-          {/* Bug Oracle Picker */}
-          <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-300">{t.oracleHeading}</span>
-              {status?.oracle && (
-                <span className="rounded bg-amber-950 px-2 py-0.5 text-[10px] font-mono text-amber-300">
-                  {status.oracle.kind}
-                </span>
-              )}
-            </div>
-            <button
-              type="button"
-              disabled={!status.recording}
-              onClick={launchPicker}
-              className="w-full rounded-lg border border-sky-600/60 bg-sky-950/50 px-3 py-2 text-xs font-semibold text-sky-200 hover:bg-sky-900/50"
-            >
-              {t.pickBtn}
-            </button>
-          </div>
-
-          {/* Export & Local Privacy Audit */}
-          <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3 space-y-2.5">
-            <div className="text-xs font-medium text-slate-300">{t.exportHeading}</div>
-            <input
-              type="text"
-              value={title}
-              onChange={(e) => {
-                setTitle(e.target.value);
-                setPreview(null);
-                setToast('');
-              }}
-              placeholder={t.titlePlaceholder}
-              className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder-slate-500"
-            />
-            <input
-              type="text"
-              value={whitelistText}
-              onChange={(e) => {
-                setWhitelistText(e.target.value);
-                setPreview(null);
-                setToast('');
-              }}
-              placeholder={t.whitelistPlaceholder}
-              className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder-slate-500"
-            />
+            {!status.recording && <p>{t.resumeHint}</p>}
+          </section>
+          <section>
+            <h2>{t.exportHeading}</h2>
+            <label>
+              {t.title}
+              <input
+                type="text"
+                value={title}
+                placeholder={t.titlePlaceholder}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  setPreview(null);
+                  setToast('');
+                }}
+              />
+            </label>
+            <label>
+              {t.keys}
+              <input
+                type="text"
+                value={whitelistText}
+                placeholder={t.whitelistPlaceholder}
+                aria-describedby={parsePrivacyOptions() ? 'exceptions' : undefined}
+                onChange={(e) => {
+                  setWhitelistText(e.target.value);
+                  setPreview(null);
+                  setToast('');
+                }}
+              />
+            </label>
+            {parsePrivacyOptions() && (
+              <p id="exceptions" className="warning">
+                {t.keyWarning}
+              </p>
+            )}
             {status.screenshotKey && (
-              <label className="flex gap-2 text-xs text-amber-200">
+              <label className="check">
                 <input
                   type="checkbox"
                   checked={screenshot === status.screenshotKey}
                   onChange={(e) => setScreenshot(e.target.checked ? status.screenshotKey : null)}
                 />
-                {locale === 'en' ? 'Include the unredacted screenshot' : '附带未经脱敏的截图'}
+                {t.screenshot}
               </label>
             )}
-            <div className="flex gap-2">
-              <button
-                type="button"
-                disabled={busy}
-                onClick={runPreview}
-                className="flex-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-medium text-slate-200 hover:bg-slate-700 disabled:opacity-50"
-              >
-                {t.previewBtn}
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={runExport}
-                className="flex-1 rounded-lg bg-sky-600 px-3 py-2 text-xs font-semibold text-white hover:bg-sky-500 disabled:opacity-50"
-              >
+            <div className="controls export">
+              <button onClick={runPreview}>{t.previewBtn}</button>
+              <button className="primary" onClick={runExport}>
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden="true"
+                >
+                  <path d="M12 2v13m-5-5 5 5 5-5M4 15v6h16v-6" />
+                </svg>
                 {t.exportBtn}
               </button>
             </div>
-
-            {preview && (
-              <div className="mt-2 rounded-md border border-slate-800 bg-slate-950 p-2.5 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-1 text-[11px]">
-                  <span className="text-emerald-400">
-                    {t.redactedCount(preview.report.totalReplacements)}
-                  </span>
+            <div ref={resultRegion}>
+              <div role="status" className="notice">
+                {busy ? t.working : !error && !(status.oracle && toast === t.pickToast) && toast}
+              </div>
+              {preview && (
+                <div className="preview">
+                  <strong role="status">{t.redactedCount(preview.report.totalReplacements)}</strong>
                   {preview.inversionCount > 0 && (
-                    <span className="rounded bg-rose-950 px-1.5 py-0.5 text-rose-300">
-                      {t.inversionsCount(preview.inversionCount)}
-                    </span>
+                    <p className="fault">{t.inversionsCount(preview.inversionCount)}</p>
+                  )}
+                  {Object.entries(preview.report.hitsByCategory).map(([cat, n]) => (
+                    <code key={cat}>
+                      {cat} × {n}{' '}
+                    </code>
+                  ))}
+                  {preview.previewDiffs.length > 0 && (
+                    <ul tabIndex={0} aria-label={t.previewBtn}>
+                      {preview.previewDiffs.slice(0, 12).map((d, i) => (
+                        <li key={i}>
+                          <code>{d.fieldPath}</code>
+                          <div>
+                            <span className="fault">{d.beforePreview}</span> →{' '}
+                            <span>{d.afterValue}</span>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
                   )}
                 </div>
-                <div className="flex flex-wrap gap-1">
-                  {Object.entries(preview.report.hitsByCategory).map(([cat, count]) => (
-                    <span
-                      key={cat}
-                      className="rounded bg-slate-800 px-1.5 py-0.5 text-[10px] font-mono text-slate-300"
-                    >
-                      {cat}: {count}
-                    </span>
+              )}
+            </div>
+          </section>
+          {mode === 'sidepanel' && (
+            <section>
+              <h2>{t.recentFeed}</h2>
+              {activity.length === 0 ? (
+                <p>{t.empty}</p>
+              ) : (
+                <ol className="events">
+                  {activity.map((a) => (
+                    <li key={a.seq}>
+                      <code>#{a.seq}</code>
+                      <span className={a.diagnostic ? 'fault' : undefined}>{a.name}</span>
+                    </li>
                   ))}
-                </div>
-                {preview.previewDiffs.length > 0 && (
-                  <ul className="max-h-28 space-y-1 overflow-y-auto text-[10px] font-mono text-slate-400">
-                    {preview.previewDiffs.slice(0, 12).map((d, idx) => (
-                      <li key={idx} className="truncate">
-                        <span className="text-slate-500">{d.fieldPath}</span>:{' '}
-                        <span className="text-rose-300">{d.beforePreview}</span> →{' '}
-                        <span className="text-emerald-300">{d.afterValue}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Live Feed for SidePanel */}
-          {mode === 'sidepanel' && status && (
-            <div className="rounded-lg border border-slate-800 bg-slate-900/60 p-3 space-y-2">
-              <div className="text-xs font-medium text-slate-300">{t.recentFeed}</div>
-              <ul className="max-h-56 space-y-1 overflow-y-auto text-[11px] font-mono text-slate-400">
-                {status.recentDiagnostics.map((d) => (
-                  <li key={d.id} className="text-rose-300">
-                    [#{d.seq} {d.kind}] {d.message}
-                  </li>
-                ))}
-                {status.recentActions.map((a) => (
-                  <li key={a.id}>
-                    [#{a.seq} {a.type}] {a.locator?.testId ?? a.locator?.cssSelector ?? a.url}
-                    {a.value ? ` = "${a.value}"` : ''}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {toast && !error && (
-            <div className="rounded-md border border-sky-800/60 bg-sky-950/60 px-3 py-1.5 text-xs text-sky-200">
-              {toast}
-            </div>
+                </ol>
+              )}
+            </section>
           )}
         </fieldset>
       )}
-    </div>
+    </main>
   );
 }

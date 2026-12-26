@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
@@ -130,7 +131,7 @@ extensionTest(
       const title = panel.getByRole('textbox').nth(0);
       const keys = panel.getByRole('textbox').nth(1);
       const preview = panel.getByRole('button', { name: /Preview/ });
-      const result = panel.getByText(/items redacted locally/);
+      const result = panel.getByText(/items? redacted locally/);
       await title.fill('First draft');
       await keys.fill('sku');
       await preview.click();
@@ -208,6 +209,53 @@ extensionTest(
       await page.getByText(/点击异常元素/).waitFor();
       await panel.getByRole('button', { name: '暂停录制' }).click();
       await page.getByText(/点击异常元素/).waitFor({ state: 'hidden' });
+    } finally {
+      await close();
+    }
+  },
+);
+
+extensionTest(
+  'keeps narrow panels usable and confirms destructive actions after a real download',
+  async () => {
+    const { panel, page, status, enter, extensionUrl, close } = await launchRecorder();
+    try {
+      await enter('sample-input');
+      await panel.goto(extensionUrl + '/sidepanel.html');
+      await page.bringToFront();
+      await panel.setViewportSize({ width: 270, height: 650 });
+      const title = panel.getByRole('textbox', { name: 'Bug title' });
+      await title.fill('Checkout sample@example.test');
+      await panel.getByRole('button', { name: 'Preview' }).click();
+      await panel.getByText('manifest.title').waitFor();
+      expect(await panel.getByText('1 item redacted locally').count()).toBe(1);
+      expect(await panel.locator('body').innerText()).not.toContain('sample-input');
+      const fits = () => panel.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+      expect(await fits()).toBe(true);
+      const downloadReady = panel.waitForEvent('download');
+      await panel.getByRole('button', { name: 'Export .rebug' }).click();
+      const download = await downloadReady;
+      expect(download.suggestedFilename()).not.toContain('sample');
+      const bundle = await unpackRebugBundle(await readFile(await download.path()));
+      expect(bundle.manifest.title).not.toContain('sample@example.test');
+      expect(bundle.actions.map((a) => a.value)).toEqual(['sample-input']);
+      await panel.getByRole('combobox', { name: 'Language' }).selectOption('zh-CN');
+      expect(await panel.locator('html').getAttribute('lang')).toBe('zh-CN');
+      expect(await fits()).toBe(true);
+      const clear = panel.getByRole('button', { name: '清空', exact: true });
+      await clear.click();
+      const dialog = panel.getByRole('dialog');
+      await dialog.waitFor();
+      expect(
+        await dialog.getByRole('button', { name: '取消' }).evaluate((el) => el.matches(':focus')),
+      ).toBe(true);
+      await panel.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'hidden' });
+      expect(await clear.evaluate((el) => el.matches(':focus'))).toBe(true);
+      expect((await status()).actionCount).toBe(1);
+      await clear.click();
+      await dialog.getByRole('button', { name: '确认清空' }).click();
+      await expect.poll(status).toMatchObject({ actionCount: 0 });
     } finally {
       await close();
     }

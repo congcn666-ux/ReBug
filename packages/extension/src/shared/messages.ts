@@ -69,8 +69,8 @@ export interface TabStatusSummary {
   epochCount: number;
   inFlightCount: number;
   oracle: BugOracle | null;
-  recentDiagnostics: DiagnosticEvent[];
-  recentActions: ActionEvent[];
+  recentDiagnostics: Pick<DiagnosticEvent, 'seq' | 'kind'>[];
+  recentActions: Pick<ActionEvent, 'seq' | 'type'>[];
 }
 
 export interface PrivacyPreviewResponse {

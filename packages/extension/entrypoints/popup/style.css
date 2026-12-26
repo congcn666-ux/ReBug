@@ -1,1 +1,278 @@
-@import "tailwindcss";
+@import 'tailwindcss';
+
+:root {
+  color-scheme: dark;
+  --edge: #33414f;
+  --muted: #afbfce;
+  --sky: #65def2;
+}
+body {
+  background: #131920;
+  color: #e5ecf3;
+  font:
+    13px/1.45 system-ui,
+    'Microsoft YaHei',
+    sans-serif;
+}
+.recorder {
+  overflow-wrap: anywhere;
+  margin: auto;
+  max-width: 540px;
+}
+.recorder.popup {
+  width: 380px;
+  max-height: 600px;
+  overflow-y: auto;
+}
+header,
+.condition,
+.controls,
+.check,
+h1,
+button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+header,
+.condition,
+.controls {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+header {
+  padding: 12px 16px;
+  background: #1b232d;
+  border-bottom: 1px solid var(--edge);
+}
+h1 {
+  font-weight: 700;
+  font-size: 16px;
+  margin-right: auto;
+}
+h1 svg,
+.condition button,
+.notice {
+  color: var(--sky);
+}
+.live,
+.paused {
+  font-size: 12px;
+  color: var(--muted);
+}
+.live {
+  color: #78e6bf;
+}
+.live::before,
+.paused::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: 2px;
+}
+h2 {
+  font-size: 13px;
+  font-weight: 650;
+}
+section,
+main > p,
+[role='alert'] {
+  padding: 14px 16px;
+}
+section + section {
+  border-top: 1px solid var(--edge);
+}
+fieldset {
+  min-width: 0;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin-bottom: 14px;
+}
+.metrics div {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  padding: 0 3px;
+}
+.metrics div + div {
+  border-left: 1px solid var(--edge);
+}
+dt {
+  color: var(--muted);
+  font-size: 11px;
+}
+dd {
+  font-size: 20px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.fault {
+  color: #ff939d;
+}
+.warning,
+.check,
+[role='alert'] {
+  color: #ffcd85;
+}
+button,
+select,
+input[type='text'] {
+  min-height: 34px;
+  border-radius: 6px;
+  border: 1px solid #415263;
+  padding: 6px 10px;
+  color: #ecf3fa;
+  background: #202b36;
+  font-size: 12px;
+  font-weight: 550;
+  min-width: 0;
+}
+button,
+select,
+.check {
+  cursor: pointer;
+}
+button {
+  justify-content: center;
+}
+button svg {
+  flex-shrink: 0;
+}
+button:enabled:hover,
+select:enabled:hover {
+  background: #2b3b4b;
+  border-color: #607a91;
+}
+button:disabled,
+select:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+header select {
+  font-size: 12px;
+  min-height: 30px;
+  padding: 4px 6px;
+}
+select {
+  max-width: 100%;
+}
+.controls > * {
+  flex: 1 0 auto;
+}
+.controls .primary {
+  background: var(--sky);
+  color: #08252e;
+  border-color: transparent;
+}
+.controls .primary:enabled:hover {
+  background: #9becfb;
+}
+.controls .danger {
+  background: #a73545;
+  color: white;
+  border-color: transparent;
+}
+:focus-visible {
+  outline: 2px solid var(--sky);
+  outline-offset: 3px;
+}
+label {
+  display: block;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+input[type='text'] {
+  display: block;
+  margin-top: 4px;
+  width: 100%;
+  background: #0f151b;
+  font-size: 13px;
+  font-weight: 400;
+}
+input::placeholder {
+  color: #91a3b4;
+}
+input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--sky);
+}
+.check {
+  min-height: 28px;
+}
+.export,
+dialog .controls {
+  margin-top: 14px;
+}
+.export button {
+  min-height: 38px;
+}
+p,
+code,
+.notice,
+.preview {
+  font-size: 12px;
+  color: var(--muted);
+}
+p,
+.notice:not(:empty),
+.preview,
+ol {
+  margin-top: 8px;
+}
+.preview strong {
+  display: block;
+  color: #78e6bf;
+}
+ul {
+  max-height: 170px;
+  overflow: auto;
+}
+li {
+  border-top: 1px solid var(--edge);
+  padding: 6px 0;
+}
+.events li {
+  display: flex;
+  gap: 14px;
+  font-size: 12px;
+}
+.events code {
+  width: 5ch;
+}
+dialog {
+  color: inherit;
+  background: #1b232d;
+  border: 1px solid #455566;
+  padding: 16px;
+  margin: auto;
+  border-radius: 10px;
+  max-width: calc(100vw - 24px);
+}
+dialog::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+@media (max-width: 340px) {
+  .sidepanel section,
+  .sidepanel header {
+    padding: 12px;
+  }
+  .sidepanel .metrics {
+    grid-template-columns: repeat(2, 1fr);
+    row-gap: 10px;
+  }
+  .sidepanel .metrics div:nth-child(3) {
+    border: 0;
+  }
+  .sidepanel .condition button {
+    flex: 1 0 auto;
+  }
+}

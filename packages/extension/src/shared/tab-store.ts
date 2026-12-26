@@ -258,8 +258,8 @@ export class TabSessionManager {
       epochCount: data.epochCount,
       inFlightCount: data.inFlightCount,
       oracle: state.oracle,
-      recentDiagnostics: data.diagnostics.slice(-10),
-      recentActions: data.actions.slice(-20),
+      recentDiagnostics: data.diagnostics.slice(-10).map(({ seq, kind }) => ({ seq, kind })),
+      recentActions: data.actions.slice(-20).map(({ seq, type }) => ({ seq, type })),
     };
   }
 
