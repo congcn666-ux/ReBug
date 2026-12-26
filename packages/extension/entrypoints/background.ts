@@ -176,7 +176,10 @@ export default defineBackground(() => {
         case 'preview-privacy': {
           await refreshTabCookies(request.tabId);
           if (!current()) return failure('changed');
-          const res = manager.buildSanitizedBundle(request.tabId, { privacy: request.privacy });
+          const res = manager.buildSanitizedBundle(request.tabId, {
+            title: request.title,
+            privacy: request.privacy,
+          });
           return {
             ok: true,
             report: res.report,
@@ -192,6 +195,7 @@ export default defineBackground(() => {
           if (!current()) return failure('changed');
           const exported = await manager.exportArchive(request.tabId, {
             title: request.title,
+            screenshotKey: request.screenshotKey,
             privacy: request.privacy,
           });
           if (!current()) return failure('changed');

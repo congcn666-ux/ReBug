@@ -21,7 +21,14 @@ function isErrorDiagnostic({ kind }: DiagnosticEvent) {
   return kind === 'js-error' || kind === 'unhandled-rejection' || kind === 'console-error';
 }
 
+interface ExportOptions {
+  title?: string;
+  privacy?: PrivacySanitizerOptions;
+  screenshotKey?: string;
+}
+
 interface TabSessionState {
+  screenshotKey: string | null;
   tabId: number;
   documentKey?: string;
   revision: number;
@@ -85,6 +92,7 @@ export class TabSessionManager {
         buffer: new EpochRingBuffer({ windowMs: this.defaultWindowMs }),
         oracle: null,
         screenshots: new Map(),
+        screenshotKey: null,
         extraCookies: [],
         latestCheckpoint: null,
       };
@@ -156,6 +164,7 @@ export class TabSessionManager {
   addScreenshot(tabId: number, name: string, bytes: Uint8Array): void {
     const state = this.getOrCreate(tabId);
     state.revision++;
+    state.screenshotKey = crypto.randomUUID();
     state.screenshots.set(name, new Uint8Array(bytes));
   }
 
@@ -166,6 +175,7 @@ export class TabSessionManager {
     state.buffer.clear();
     state.oracle = null;
     state.screenshots.clear();
+    state.screenshotKey = null;
     state.latestCheckpoint = null;
     state.extraCookies = [];
   }
@@ -187,7 +197,7 @@ export class TabSessionManager {
       state.oracle = msg.oracle;
       if (msg.screenshotDataUrl) {
         const bytes = dataUrlToUint8Array(msg.screenshotDataUrl);
-        if (bytes) state.screenshots.set('failure.png', bytes);
+        if (bytes) this.addScreenshot(tabId, 'failure.png', bytes);
       }
       return { isError: false };
     }
@@ -238,6 +248,7 @@ export class TabSessionManager {
       tabId,
       documentKey: state.documentKey ?? '',
       revision: state.revision,
+      screenshotKey: state.screenshotKey,
       recording: state.recording,
       windowMs: state.windowMs,
       actionCount: data.actions.length,
@@ -292,10 +303,7 @@ export class TabSessionManager {
     return { kind: 'console-error', pattern: 'ReBug manual report' };
   }
 
-  buildSanitizedBundle(
-    tabId: number,
-    options: { title?: string; privacy?: PrivacySanitizerOptions } = {},
-  ): SanitizeBundleResult {
+  buildSanitizedBundle(tabId: number, options: ExportOptions = {}): SanitizeBundleResult {
     const state = this.getOrCreate(tabId);
     const data = orderRecording(state.buffer.getSnapshotData());
     const baseSnapshot = this.mergeCookiesIntoSnapshot(
@@ -331,8 +339,9 @@ export class TabSessionManager {
     }
 
     const screenshots: Record<string, Uint8Array> = {};
-    for (const [k, v] of state.screenshots.entries()) {
-      screenshots[k] = v;
+    // Text redaction cannot inspect pixels. Explicit consent applies to one image only.
+    if (options.screenshotKey && options.screenshotKey === state.screenshotKey) {
+      for (const [k, v] of state.screenshots) screenshots[k] = v;
     }
 
     const rawBundle: RebugBundle = {
@@ -373,15 +382,12 @@ export class TabSessionManager {
     return sanitizer.sanitizeBundle(rawBundle);
   }
 
-  async exportArchive(
-    tabId: number,
-    options: { title?: string; privacy?: PrivacySanitizerOptions } = {},
-  ) {
+  async exportArchive(tabId: number, options: ExportOptions = {}) {
     const sanitized = this.buildSanitizedBundle(tabId, options);
     const bytes = await packRebugBundle(sanitized.bundle);
-    const slug = (options.title || sanitized.bundle.manifest.bundleId)
+    const slug = (sanitized.bundle.manifest.title || sanitized.bundle.manifest.bundleId)
       .toLowerCase()
-      .replace(/[^a-z0-9-_]+/g, '-')
+      .replace(/[^a-z0-9_\p{Script=Han}-]+/gu, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 48);
     const filename = `${slug || 'rebug-report'}.rebug`;

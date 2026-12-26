@@ -3,6 +3,30 @@ import { unpackRebugBundle } from '@rebug/protocol';
 import { TabSessionManager } from '../src/shared/tab-store.js';
 
 describe('@rebug/extension TabSessionManager', () => {
+  it('redacts the download name and only includes a specifically selected screenshot', async () => {
+    const manager = new TabSessionManager();
+    manager.beginDocument(1, 'synthetic');
+    manager.addScreenshot(1, 'failure.png', new Uint8Array([1, 2]));
+    const key = manager.getStatus(1).screenshotKey!;
+    expect(key).toBeTruthy();
+    const title = '搜索 test.name@example.test';
+    const byDefault = await manager.exportArchive(1, { title });
+    expect(byDefault.filename).toContain('搜索');
+    expect(byDefault.filename).not.toContain('test-name');
+    expect(byDefault.bundle.manifest.title).not.toContain('test.name@example.test');
+    expect((await unpackRebugBundle(byDefault.bytes)).screenshots).toEqual({});
+    const selected = await manager.exportArchive(1, { screenshotKey: key });
+    expect((await unpackRebugBundle(selected.bytes)).screenshots['failure.png']).toEqual(
+      new Uint8Array([1, 2]),
+    );
+    manager.addScreenshot(1, 'failure.png', new Uint8Array([3, 4]));
+    expect(manager.getStatus(1).screenshotKey).not.toBe(key);
+    const replaced = await manager.exportArchive(1, { screenshotKey: key });
+    expect((await unpackRebugBundle(replaced.bytes)).screenshots).toEqual({});
+    manager.clearTab(1);
+    expect(manager.getStatus(1).screenshotKey).toBeNull();
+  });
+
   it('invalidates pending responses, cookies and screenshot writers across pause and clear', () => {
     const manager = new TabSessionManager();
     manager.beginDocument(1, 'fixture');

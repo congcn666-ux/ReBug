@@ -203,6 +203,17 @@ function createRichPiiBundle(): RebugBundle {
 }
 
 describe('@rebug/privacy validators', () => {
+  it('includes the report title in local redaction and preview', () => {
+    const input = createRichPiiBundle();
+    input.manifest.title = `Checkout for ${FAKE_EMAIL}`;
+    const { bundle, report, previewDiffs } = new PrivacySanitizer().sanitizeBundle(input);
+    expect(bundle.manifest.title).toContain('Checkout for ');
+    expect(bundle.manifest.title).not.toContain(FAKE_EMAIL);
+    expect(input.manifest.title).toContain(FAKE_EMAIL);
+    expect(JSON.stringify(report)).not.toContain(FAKE_EMAIL);
+    expect(previewDiffs.some((d) => d.fieldPath === 'manifest.title')).toBe(true);
+  });
+
   it('validates CN mobile, GB 11643 ID card, and Luhn bank cards accurately', () => {
     expect(isValidCnMobile(FAKE_PHONE_1)).toBe(true);
     expect(isValidCnMobile('12345678901')).toBe(false);

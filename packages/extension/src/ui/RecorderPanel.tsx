@@ -146,9 +146,11 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
   const [title, setTitle] = useState('');
   const [whitelistText, setWhitelistText] = useState('');
   const [preview, setPreview] = useState<PrivacyPreviewResponse | null>(null);
+  const [screenshot, setScreenshot] = useState<string | null>(null);
   const [toast, setToast] = useState<string>('');
 
   useLayoutEffect(() => {
+    setScreenshot(null);
     setTitle('');
     setWhitelistText('');
     setToast('');
@@ -211,6 +213,7 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
     run<PrivacyPreviewResponse>(
       {
         type: 'preview-privacy',
+        title: title.trim() || undefined,
         tabId: status.tabId,
         privacy: parsePrivacyOptions(),
       },
@@ -225,6 +228,7 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
     run<ExportBundleResponse>(
       {
         type: 'export-bundle',
+        screenshotKey: screenshot && status.screenshotKey === screenshot ? screenshot : undefined,
         tabId: status.tabId,
         title: title.trim() || undefined,
         privacy: parsePrivacyOptions(),
@@ -376,7 +380,11 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
             <input
               type="text"
               value={title}
-              onChange={(e) => setTitle(e.target.value)}
+              onChange={(e) => {
+                setTitle(e.target.value);
+                setPreview(null);
+                setToast('');
+              }}
               placeholder={t.titlePlaceholder}
               className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder-slate-500"
             />
@@ -391,6 +399,16 @@ export function RecorderPanel({ mode }: { mode: 'popup' | 'sidepanel' }) {
               placeholder={t.whitelistPlaceholder}
               className="w-full rounded-md border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white placeholder-slate-500"
             />
+            {status.screenshotKey && (
+              <label className="flex gap-2 text-xs text-amber-200">
+                <input
+                  type="checkbox"
+                  checked={screenshot === status.screenshotKey}
+                  onChange={(e) => setScreenshot(e.target.checked ? status.screenshotKey : null)}
+                />
+                {locale === 'en' ? 'Include the unredacted screenshot' : '附带未经脱敏的截图'}
+              </label>
+            )}
             <div className="flex gap-2">
               <button
                 type="button"

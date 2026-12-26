@@ -491,6 +491,9 @@ export class PrivacySanitizer {
       return oracle;
     };
 
+    const title = input.manifest.title === undefined
+      ? undefined
+      : scanFreeText(input.manifest.title, 'manifest.title');
     const sanitizedSnapshot = sanitizeSnapshot(input.snapshot, 'snapshot');
     const sanitizedCheckpoints = input.checkpoints.map((cp, idx) =>
       sanitizeSnapshot(cp, `checkpoints[${idx}]`),
@@ -515,6 +518,7 @@ export class PrivacySanitizer {
       ...input,
       manifest: {
         ...input.manifest,
+        ...(title !== undefined ? { title } : {}),
         sanitized: true,
       },
       snapshot: sanitizedSnapshot,

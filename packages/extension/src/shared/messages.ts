@@ -36,8 +36,14 @@ export type UiToBgRequest =
   | { type: 'set-window-ms'; tabId: number; windowMs: number }
   | { type: 'clear-buffer'; tabId: number }
   | { type: 'set-oracle'; tabId: number; oracle: BugOracle }
-  | { type: 'preview-privacy'; tabId: number; privacy?: PrivacySanitizerOptions }
-  | { type: 'export-bundle'; tabId: number; title?: string; privacy?: PrivacySanitizerOptions }
+  | { type: 'preview-privacy'; tabId: number; title?: string; privacy?: PrivacySanitizerOptions }
+  | {
+      type: 'export-bundle';
+      tabId: number;
+      screenshotKey?: string;
+      title?: string;
+      privacy?: PrivacySanitizerOptions;
+    }
   | { type: 'start-picker'; tabId: number; locale: import('./i18n.js').ExtLocale };
 
 export type RecorderRequest =
@@ -52,6 +58,7 @@ export interface RecorderFailure {
 export interface TabStatusSummary {
   documentKey: string;
   revision: number;
+  screenshotKey: string | null;
   tabId: number;
   recording: boolean;
   windowMs: number;
