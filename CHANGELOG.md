@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased
+## v1.2.0 (2026-12-27)
+
+- Fixed input and request ordering during capture. Added an end-to-end test that replays an exported search race against both buggy and fixed pages.
+- Updated the bilingual recorder, keyboard element picker and clear confirmation. Each document now has its own recording. Export before a full reload.
+- Redaction now covers report titles and download names. Extension screenshots are excluded by default. Opting in includes the unredacted image.
 
 - Studio now reports individual import errors, retries failed loads and ignores stale responses when switching recordings.
 - Added workspace status filters, keyboard search, a narrow-screen workspace dialog and a system appearance option.

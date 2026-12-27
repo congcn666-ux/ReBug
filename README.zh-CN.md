@@ -4,7 +4,7 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [参与贡献](CONTRIBUTING.md) · [安全说明](SECURITY.md) · [更新记录](CHANGELOG.md)
 
-[![许可证：MITNC-1.0 | BugBench 240/240 | v1.1.0](docs/images/status.svg)](scripts/benchmark/README.md)
+[![许可证：MITNC-1.0 | BugBench 240/240 | v1.2.0](docs/images/status.svg)](scripts/benchmark/README.md)
 
 ReBug 能将浏览器中的一次现场录制转化为**可稳定重跑的本地 Playwright 复现流程**，自动把冗长的点击路径和异步竞态**约简**为触发缺陷的最小步骤，并一键编译为**零外部依赖的 Playwright 回归测试（`.spec.ts`）**。
 
@@ -103,11 +103,11 @@ pnpm --filter @rebug/extension build
 pnpm --filter @rebug/extension build:firefox
 ```
 
-#### 用源码构建的扩展录制与检查问题
+#### 用扩展录制与检查问题
 
-以下操作适用于当前源码。v1.1.0 下载页的扩展尚未包含这些更新。
+下载并解压适用于浏览器的 [v1.2.0 扩展](https://github.com/congcn666-ux/ReBug/releases/tag/v1.2.0)，也可以使用上面构建的版本。
 
-1. 在 Chrome 或 Edge 中加载已解压的 `packages/extension/.output/chrome-mv3` 目录。Firefox 可临时加载 `packages/extension/.output/firefox-mv2/manifest.json`。安装后刷新待测网页。
+1. 在 Chrome 或 Edge 中加载解压目录或 `packages/extension/.output/chrome-mv3`。Firefox 可临时加载解压目录里的 `manifest.json` 或 `packages/extension/.output/firefox-mv2/manifest.json`。安装后刷新待测网页。
 2. 在同一标签页复现问题。默认保留最近 60 秒，调整时长时仍在窗口内的事件会保留。单页应用内的路由切换会连续记录，整页加载会开始新录制。请在刷新或关闭标签页前导出。数据仅存在内存中，浏览器停止扩展后台进程也可能导致录制丢失。
 3. 如果页面显示异常却没有抛错，在录制中选择**点选异常元素**。点击目标，或用 **Tab** 聚焦后按 **Enter**，再确认匹配规则。按 **Esc** 取消。检查前可以**暂停录制**，暂停时会丢弃尚未完成的请求。
 4. 可填写问题标题，再点击**预览脱敏结果**。预览随录制内容和设置变化而失效。脱敏例外键可能保留敏感原值。错误截图在本地采集，默认不随包导出。勾选附带截图后，**图片内容未经脱敏**，分享前请自行检查整个包。
@@ -132,8 +132,6 @@ initReBug({
 
 ## 在 Studio 中调试复现包
 
-以下功能已包含在当前源码构建中，尚未包含在 v1.1.0 安装包中。
-
 - 将多个 `.rebug` 文件一起拖入 Web 工作台。遇到损坏的文件时，工作台会列出文件名和原因，继续导入其余文件，并打开最后一个成功导入的包。
 - 按 **Ctrl+K**（macOS 使用 **⌘K**）搜索复现包名称或站点，可以同时按验证状态筛选。按 **Enter** 打开首个匹配项，按 **Esc** 清空筛选。
 - 在**竞态瀑布图**里输入 `GET 苹果 200`，即可查找包含“苹果”且状态码为 200 的 GET 请求。搜索范围包括网址、请求方法、状态码和请求 ID。多个结果之间可用 **Enter** 和 **Shift+Enter** 前后跳转，按 **Ctrl+Enter** 或 **⌘Enter** 打开详情。其他请求和竞态连线仍保留在图中。
@@ -146,7 +144,7 @@ ReBug Studio、浏览器扩展和嵌入式 SDK 均内置**简体中文**与**英
 
 - **自动识别系统语言**：系统/浏览器为中文环境（`zh*`）时默认展示简体中文，其余环境默认展示英文。
 - 在 Studio 右上角打开**设置**，或使用扩展顶栏的语言菜单，随时切换**跟随系统**、**English** 和**简体中文**。
-- 在当前源码版选择**设置 → 界面外观 → 跟随系统**，即可随系统切换深浅色。点击顶栏明暗按钮会改用固定主题。浏览器禁用本地存储时，偏好仅在刷新前有效。
+- 选择**设置 → 界面外观 → 跟随系统**，即可随系统切换深浅色。点击顶栏明暗按钮会改用固定主题。浏览器禁用本地存储时，偏好仅在刷新前有效。
 
 ---
 
