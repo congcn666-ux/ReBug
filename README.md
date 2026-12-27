@@ -4,7 +4,7 @@
 
 [English](README.md) · [简体中文](README.zh-CN.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
-[![License: MITNC-1.0 | BugBench 240/240 | v1.1.0](docs/images/status.svg)](scripts/benchmark/README.md)
+[![License: MITNC-1.0 | BugBench 240/240 | v1.2.0](docs/images/status.svg)](scripts/benchmark/README.md)
 
 ReBug turns a live browser recording into a **repeatable local Playwright execution**, automatically **minimizes** long click paths and async race conditions down to the exact triggering steps, and compiles the failure into a **standalone Playwright regression test** (`.spec.ts`).
 
@@ -103,11 +103,11 @@ pnpm --filter @rebug/extension build
 pnpm --filter @rebug/extension build:firefox
 ```
 
-#### Record and review a bug with the source build
+#### Record and review a bug with the extension
 
-These steps use the current source tree. The v1.1.0 extension downloads predate the changes below.
+Download and unpack the [v1.2.0 extension](https://github.com/congcn666-ux/ReBug/releases/tag/v1.2.0) for your browser or use the build above.
 
-1. Load `packages/extension/.output/chrome-mv3` as an unpacked extension. For Firefox, use `packages/extension/.output/firefox-mv2/manifest.json` as a temporary add-on. Reload the web page you want to test.
+1. Load the extracted directory (or `packages/extension/.output/chrome-mv3`) as an unpacked extension. For Firefox, use the extracted `manifest.json` (or `packages/extension/.output/firefox-mv2/manifest.json`) as a temporary add-on. Reload the web page you want to test.
 2. Reproduce the issue in one tab. The default recording window is 60 seconds. Changing the window retains events that still fit. A full page load starts a new recording, while navigation within a single-page app stays in the same recording. Export before reloading or closing the tab. Recordings live in memory and can also be lost if the browser stops the extension worker.
 3. For a visible defect without a thrown error, choose **Pick an element** while recording. Click the affected element or use **Tab** and **Enter**, then confirm the condition. **Esc** cancels. Pause to freeze the recording before review. Pending requests are discarded on pause.
 4. Add an optional title and choose **Preview**. The preview reflects the current recording and settings. Redaction exceptions may preserve sensitive values. Error screenshots are captured locally and excluded from exports by default. If you opt in, the image is **not redacted**. Inspect the archive before sharing it.
@@ -132,8 +132,6 @@ initReBug({
 
 ## Working with recordings in Studio
 
-These controls are available in the current source build. The v1.1.0 installers predate these changes.
-
 - Drop several `.rebug` files into Web Studio. A damaged file gets its own error and the remaining files continue importing. Studio opens the last successful import.
 - Press **Ctrl+K** (**⌘K** on macOS) to search by recording name or site. Combine the search with a verification status, then press **Enter** to open the first match. **Esc** clears the filters.
 - In **Race Waterfall**, try `GET search 200` to find successful search requests. Terms can match the URL, method, status or request ID. **Enter** and **Shift+Enter** cycle through multiple matches. **Ctrl+Enter** or **⌘Enter** opens details. The timeline keeps the other requests and race edges in view.
@@ -146,7 +144,7 @@ ReBug Studio, the Browser Extension, and the SDK all support **English** and **S
 
 - **Automatic Detection**: Defaults automatically to Chinese on Chinese system locales (`zh*`) and English on all other locales.
 - Open **Settings** in Studio or the language menu in the extension to follow the system language or select **English** or **简体中文**.
-- In the current source build, **Settings → Appearance → System** follows light and dark mode changes. The toolbar toggle selects a fixed theme. If local storage is unavailable, changes last until you reload.
+- **Settings → Appearance → System** follows light and dark mode changes. The toolbar toggle selects a fixed theme. If local storage is unavailable, changes last until you reload.
 
 ---
 

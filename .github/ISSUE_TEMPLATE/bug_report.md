@@ -11,7 +11,7 @@ Describe what happened and what you expected.
 
 ## Environment
 
-- **ReBug version**: (e.g. `v1.1.0`)
+- **ReBug version**: (e.g. `v1.2.0`)
 - **Component**: CLI / Desktop Studio / Web Studio / Browser Extension / SDK / Engine
 - **OS**: Windows / macOS / Linux
 - **Node.js version**:

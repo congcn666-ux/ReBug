@@ -1,6 +1,6 @@
 {
   "name": "rebug-monorepo",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Deterministic Web Bug Reproduction, Delta-Debugging Minimization, and Playwright Regression Test Generator",
   "type": "module",

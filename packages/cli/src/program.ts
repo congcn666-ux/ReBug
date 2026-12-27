@@ -24,7 +24,7 @@ export function createCliProgram(writeOut?: (text: string) => void): Command {
     .description(
       'ReBug — Deterministic Web Bug Reproduction, Delta Debugging Minimization & Playwright Regression Test Generator',
     )
-    .version('1.1.0');
+    .version('1.2.0');
 
   program
     .command('inspect <file>')

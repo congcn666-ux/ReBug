@@ -59,7 +59,7 @@ export function initReBug(config: ReBugSdkConfig = {}): ReBugSdkHandle {
 
   const sessionOptions: CaptureSessionOptions = {
     capturedBy: 'sdk',
-    toolVersion: '1.1.0',
+    toolVersion: '1.2.0',
     buffer: {
       ...(config.windowMs !== undefined ? { windowMs: config.windowMs } : {}),
       ...(config.maxEvents !== undefined ? { maxEvents: config.maxEvents } : {}),
